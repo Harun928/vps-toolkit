@@ -168,6 +168,19 @@ $ vps-toolkit check --tags prod
 
 Tags are case-insensitive and also appear in `list --json` and `export` reports.
 
+### `probe` - is the SSH port even answering?
+
+```console
+$ vps-toolkit probe
+UP   vps1             203.0.113.1:22 12.4 ms
+DOWN vps5             203.0.113.5:22 timed out
+```
+
+Plain TCP connect to each host HostName:Port, in parallel, with latency.
+No SSH login and no key needed - it separates "server/network down" from
+"server up but auth failing" in one step. Exit code is non-zero when any
+host is down (`--no-fail` to override). Supports `--tags` and `--json`.
+
 ## Safety properties
 
 - Config edits are preceded by a timestamped backup (`config.bak-YYYYMMDD-HHMMSS`).
@@ -227,6 +240,12 @@ Tags are case-insensitive and also appear in `list --json` and `export` reports.
 ### 0.8.0
 - `# Tags:` comments above Host blocks, with `--tags` filters on list/check
   and tags included in list/export output
+
+## Changelog
+
+### 0.9.0
+- new `probe` command: parallel TCP reachability + latency per host,
+  no SSH login required
 
 ## Development
 

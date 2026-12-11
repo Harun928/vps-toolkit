@@ -11,6 +11,7 @@ from typing import List, Optional
 
 from . import __version__
 from .health import check_host, format_report
+from .probe import probe_entry
 from .report import build_report, render_markdown
 from .sshconfig import (
     add_host_to_config,
@@ -262,6 +263,31 @@ def cmd_export(args) -> int:
     return 0
 
 
+def cmd_probe(args) -> int:
+    parsed = _load(Path(args.config))
+    aliases = list(args.hosts) if args.hosts else aliases_with_tags(parsed, parse_tag_filter(getattr(args, "tags", None)))
+    if args.hosts and getattr(args, "tags", None):
+        wanted = set(aliases_with_tags(parsed, parse_tag_filter(args.tags)))
+        aliases = [a for a in aliases if a in wanted]
+    pairs = [(a, entry_for_alias(parsed, a)) for a in aliases]
+    with ThreadPoolExecutor(max_workers=min(16, len(pairs) or 1)) as pool:
+        results = list(pool.map(lambda pair: probe_entry(pair[0], pair[1], timeout=args.timeout), pairs))
+    if args.json:
+        print(json.dumps([
+            {"alias": r.alias, "hostname": r.hostname, "port": r.port,
+             "ok": r.ok, "latency_ms": r.latency_ms, "error": r.error}
+            for r in results
+        ], indent=2))
+    else:
+        for r in results:
+            status = "UP  " if r.ok else "DOWN"
+            detail = ("%.1f ms" % r.latency_ms) if r.ok else r.error
+            print("%s %-16s %s:%d %s" % (status, r.alias, r.hostname, r.port, detail))
+    down = sum(1 for r in results if not r.ok)
+    print("\n%d host(s): %d up, %d down" % (len(results), len(results) - down, down))
+    return 1 if (down and not args.no_fail) else 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="vps-toolkit", description=__doc__)
     p.add_argument("--config", default=str(DEFAULT_CONFIG), help="path to ssh config (default: ~/.ssh/config)")
@@ -316,6 +342,14 @@ def build_parser() -> argparse.ArgumentParser:
     pexp.add_argument("--check", action="store_true", help="also run live health checks and include them")
     pexp.add_argument("--timeout", type=int, default=60)
     pexp.set_defaults(func=cmd_export)
+
+    pp = sub.add_parser("probe", help="TCP reachability probe for hosts (no SSH login)")
+    pp.add_argument("hosts", nargs="*", help="aliases to probe (default: all concrete hosts)")
+    pp.add_argument("--tags", action="append", default=None, help="only hosts with these tags (comma-separated, repeatable)")
+    pp.add_argument("--timeout", type=float, default=3.0)
+    pp.add_argument("--json", action="store_true")
+    pp.add_argument("--no-fail", action="store_true", help="exit 0 even when hosts are down")
+    pp.set_defaults(func=cmd_probe)
     return p
 
 

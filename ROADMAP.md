@@ -10,3 +10,11 @@ Working queue for vps-toolkit. Items are picked up in order; checked items shipp
 - [x] 0.6.0 - `export` command (JSON/Markdown report, optional live health snapshot)
 - [x] 0.7.0 - Per-host elapsed time and slow-host flag in `check`
 - [x] 0.8.0 - Tags via `# Tags:` comments above Host entries, filterable in list/check and shown in export
+- [x] 0.9.0 - `probe` command: parallel TCP reachability and latency without SSH login
+
+## Next candidates
+
+- [ ] Doctor: ProxyJump chain sanity (jump host defined? loops?)
+- [ ] Doctor: stale known_hosts entries with no matching Host block (informational)
+- [ ] `send` / `fetch` commands wrapping scp with the configured identity
+- [ ] Interactive host picker (fzf-style) for terminal use
