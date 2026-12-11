@@ -1,0 +1,212 @@
+"""vps-toolkit CLI: list / add / doctor / check / exec over ~/.ssh/config."""
+from __future__ import annotations
+
+import argparse
+import json
+import subprocess
+import sys
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from typing import List, Optional
+
+from . import __version__
+from .health import check_host, format_report
+from .sshconfig import (
+    add_host_to_config,
+    classify_key_file,
+    concrete_aliases,
+    diagnose,
+    entry_for_alias,
+    parse_ssh_config_file,
+)
+
+DEFAULT_CONFIG = Path.home() / ".ssh" / "config"
+
+
+def _load(config_path: Path):
+    if not config_path.exists():
+        raise SystemExit("ssh config not found: %s" % config_path)
+    return parse_ssh_config_file(config_path)
+
+
+def _generate_key(key_path: Path, comment: str) -> None:
+    key_path.parent.mkdir(parents=True, exist_ok=True)
+    print("Generating ed25519 key pair: %s" % key_path)
+    proc = subprocess.run([
+        "ssh-keygen", "-t", "ed25519", "-f", str(key_path), "-N", "", "-C", comment,
+    ])
+    if proc.returncode != 0:
+        raise SystemExit("ssh-keygen failed with exit code %d" % proc.returncode)
+    pub = key_path.with_name(key_path.name + ".pub")
+    if pub.exists():
+        print("\nPublic key (add it on the server / provider panel):")
+        print(pub.read_text(encoding="utf-8", errors="replace").strip())
+
+
+def cmd_list(args) -> int:
+    parsed = _load(Path(args.config))
+    rows = []
+    for alias in concrete_aliases(parsed):
+        entry = entry_for_alias(parsed, alias)
+        key = entry.get("IdentityFile") if entry else None
+        rows.append({
+            "alias": alias,
+            "hostname": entry.get("HostName") if entry else None,
+            "user": entry.get("User") if entry else None,
+            "port": entry.get("Port") if entry else None,
+            "identity_file": key,
+            "key_status": classify_key_file(key) if key else "none",
+        })
+    if args.json:
+        print(json.dumps(rows, indent=2))
+        return 0
+    print("%-16s %-24s %-10s %-6s %s" % ("ALIAS", "HOSTNAME", "USER", "PORT", "KEY"))
+    for r in rows:
+        print("%-16s %-24s %-10s %-6s %s" % (
+            r["alias"], r["hostname"] or "-", r["user"] or "-", r["port"] or "-", r["key_status"],
+        ))
+    return 0
+
+
+def cmd_add(args) -> int:
+    config_path = Path(args.config)
+    identity = Path(args.identity_file) if args.identity_file else config_path.parent / ("%s_ed25519" % args.alias)
+    identity_str = str(identity)
+
+    if args.dry_run:
+        print("Dry run - nothing written.")
+        print("Host %s\nHostName %s\nPort %d\nUser %s\nIdentityFile %s\nIdentitiesOnly yes"
+              % (args.alias, args.hostname, args.port, args.user, identity_str))
+        return 0
+
+    if not identity.exists() and not args.no_generate_key:
+        _generate_key(identity, args.alias)
+    elif not identity.exists():
+        print("WARNING: identity file does not exist (will be flagged by doctor): %s" % identity_str)
+
+    try:
+        backup = add_host_to_config(config_path, args.alias, args.hostname, args.user, args.port, identity_str)
+    except ValueError as exc:
+        print("ERROR: %s" % exc, file=sys.stderr)
+        return 1
+    if backup:
+        print("Config backup: %s" % backup)
+    print("Added host '%s' to %s. Connect with: ssh %s" % (args.alias, config_path, args.alias))
+
+    if args.test:
+        print("Testing: ssh %s whoami" % args.alias)
+        proc = subprocess.run(["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "-F", str(config_path), args.alias, "whoami"])
+        if proc.returncode != 0:
+            print("ERROR: connection test failed (is the public key added on the server?)", file=sys.stderr)
+            return 2
+    return 0
+
+
+def cmd_doctor(args) -> int:
+    parsed = _load(Path(args.config))
+    findings = diagnose(parsed)
+    errors = [f for f in findings if f.severity == "error"]
+    warnings = [f for f in findings if f.severity == "warning"]
+    for f in findings:
+        print("%s %s: %s" % (f.severity, f.alias, f.message))
+    print("\n%d host(s), %d error(s), %d warning(s)"
+          % (len(concrete_aliases(parsed)), len(errors), len(warnings)))
+    if errors or (args.strict and warnings):
+        return 1
+    return 0
+
+
+def cmd_check(args) -> int:
+    parsed = _load(Path(args.config))
+    aliases: List[str] = list(args.hosts) if args.hosts else concrete_aliases(parsed)
+    if not aliases:
+        print("No hosts found in %s" % args.config)
+        return 1
+    with ThreadPoolExecutor(max_workers=min(8, len(aliases))) as pool:
+        reports = list(pool.map(lambda a: check_host(a, timeout=args.timeout, config_path=Path(args.config)), aliases))
+    if args.json:
+        print(json.dumps([
+            {"alias": r.alias, "error": r.error, "os": r.os, "load1": r.load1,
+             "mem_avail_pct": r.mem_avail_pct, "disk_pct": r.disk_pct,
+             "failed_services": r.failed_services, "pending_updates": r.pending_updates,
+             "ssh_fails_24h": r.ssh_fails_24h, "reboot_required": r.reboot_required,
+             "warnings": r.warnings}
+            for r in reports
+        ], indent=2))
+    else:
+        for r in reports:
+            print(format_report(r))
+    failed = sum(1 for r in reports if r.error)
+    warned = sum(1 for r in reports if r.warnings)
+    print("\n%d host(s): %d ok, %d with warnings, %d unreachable"
+          % (len(reports), len(reports) - failed - warned, warned, failed))
+    if failed or (args.strict and warned):
+        return 1
+    return 0
+
+
+def cmd_exec(args) -> int:
+    command: List[str] = list(args.command)
+    if command and command[0] == "--":
+        command = command[1:]
+    if not command:
+        print("ERROR: no remote command given (use -- before the command)", file=sys.stderr)
+        return 1
+    proc = subprocess.run(["ssh", "-o", "BatchMode=yes", "-F", str(Path(args.config)), args.host] + command)
+    return proc.returncode
+
+
+def build_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(prog="vps-toolkit", description=__doc__)
+    p.add_argument("--config", default=str(DEFAULT_CONFIG), help="path to ssh config (default: ~/.ssh/config)")
+    p.add_argument("--version", action="store_true", help="print version and exit")
+    sub = p.add_subparsers(dest="command")
+
+    pl = sub.add_parser("list", help="list hosts from the ssh config")
+    pl.add_argument("--json", action="store_true")
+    pl.set_defaults(func=cmd_list)
+
+    pa = sub.add_parser("add", help="add a host (generates a key unless --no-generate-key)")
+    pa.add_argument("alias")
+    pa.add_argument("--hostname", required=True)
+    pa.add_argument("--user", default="ubuntu")
+    pa.add_argument("--port", type=int, default=22)
+    pa.add_argument("--identity-file", default=None)
+    pa.add_argument("--no-generate-key", action="store_true")
+    pa.add_argument("--dry-run", action="store_true")
+    pa.add_argument("--test", action="store_true", help="run ssh <alias> whoami afterwards")
+    pa.set_defaults(func=cmd_add)
+
+    pd = sub.add_parser("doctor", help="audit the ssh config for rot and breakage")
+    pd.add_argument("--strict", action="store_true", help="also fail on warnings")
+    pd.set_defaults(func=cmd_doctor)
+
+    pc = sub.add_parser("check", help="health-check hosts over SSH (remote script, nothing installed)")
+    pc.add_argument("hosts", nargs="*", help="aliases to check (default: all concrete hosts)")
+    pc.add_argument("--timeout", type=int, default=60)
+    pc.add_argument("--json", action="store_true")
+    pc.add_argument("--strict", action="store_true", help="exit 1 when any host has warnings")
+    pc.set_defaults(func=cmd_check)
+
+    pe = sub.add_parser("exec", help="run a command on one host: exec <alias> -- <command...>")
+    pe.add_argument("host")
+    pe.add_argument("command", nargs=argparse.REMAINDER)
+    pe.set_defaults(func=cmd_exec)
+    return p
+
+
+def main(argv: Optional[List[str]] = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    if getattr(args, "version", False):
+        print("vps-toolkit %s" % __version__)
+        return 0
+    func = getattr(args, "func", None)
+    if func is None:
+        parser.print_help()
+        return 1
+    return int(func(args))
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

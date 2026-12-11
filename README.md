@@ -1,0 +1,157 @@
+# vps-toolkit
+
+> **Authorship — please read:** This project was created by **Harun928**
+> together with an **AI coding agent** (running in [OpenCode](https://opencode.ai),
+> Muse Ember). Harun928 directed the work, provided the servers, accounts and
+> access, and approved the result. The agent researched the problem,
+> implemented the code, wrote the tests and documentation, and ran the live
+> verification. **This was not written by a human alone** — see
+> [AUTHORS.md](AUTHORS.md) for the full breakdown.
+
+Manage a small fleet of VPS hosts through your **existing** `~/.ssh/config` —
+no new inventory database, no agent installed on the servers:
+
+```console
+$ vps-toolkit list
+$ vps-toolkit doctor
+$ vps-toolkit check            # health of every host, in parallel
+$ ssh vps5                     # ...and connect as before
+```
+
+## Why this exists
+
+With a handful of cheap VPSes the SSH config quietly becomes the inventory
+system of record — and it rots: aliases pointing at dead servers, duplicate
+`Host` blocks where only the first match wins, and `IdentityFile` entries
+pointing at missing files or at a file that is not a private key at all
+(sometimes even the `.pub` file), which fails with a useless
+`Permission denied (publickey)`.
+
+This tool grew out of exactly that situation: a real config with several
+`vpsN` aliases where one entry could not connect because its key file was in
+the wrong format, and checking the health of each box meant five separate
+manual SSH sessions. The design follows what the established tools in this
+space converged on:
+
+- **`~/.ssh/config` is the single source of truth** — no parallel YAML/DB
+  inventory to keep in sync (the approach of sshup, sshc and similar tools).
+- **A read-only doctor pass** over the config: duplicates, missing/invalid
+  keys, wildcard ordering, dangerous options (ssh-config-doctor style).
+- **Agentless fleet health checks** over plain SSH, one round-trip per host,
+  in parallel, with thresholds (disk > 85%, RAM available < 10%, failed
+  services, SSH brute-force attempts, pending updates, reboot-required).
+- **Safe edits**: timestamped backup before every write, duplicate aliases
+  refused, new blocks inserted before a trailing `Host *`.
+
+## Install
+
+Requires Python 3.9+ and an OpenSSH client (`ssh`, `ssh-keygen`) on PATH.
+No third-party dependencies — standard library only.
+
+```bash
+# from a clone:
+pip install .
+
+# or run it straight from the source tree:
+PYTHONPATH=src python -m vps_toolkit --help
+```
+
+## Commands
+
+### `list` — what do I have?
+
+```console
+$ vps-toolkit list
+ALIAS            HOSTNAME                 USER       PORT   KEY
+vps1             203.0.113.1              ubuntu     22     private-key
+vps5             203.0.113.5              ubuntu     22     invalid-format
+```
+
+`--json` prints the same rows as JSON for scripting.
+
+### `add` — add a host properly
+
+```console
+$ vps-toolkit add vps6 --hostname 203.0.113.6 --user ubuntu --test
+```
+
+Generates `~/.ssh/<alias>_ed25519` when no `--identity-file` is given and
+prints the public key to install on the server, backs the config up, and
+refuses to clobber an existing alias. `--dry-run` previews the block.
+
+### `doctor` — find the rot
+
+```console
+$ vps-toolkit doctor
+error vps5: IdentityFile exists but is not a private key (invalid format): C:\...\key5.key
+warning vps2: alias is defined in multiple Host blocks (lines 8, 22); ...
+5 host(s), 1 error(s), 1 warning(s)
+```
+
+Checks: duplicate aliases, missing / non-private / unreadable `IdentityFile`s,
+loose key permissions (POSIX), invalid ports, missing `HostName`,
+`StrictHostKeyChecking=no`, `ForwardAgent=yes` on `Host *`, and a `Host *`
+block that is not last. Exit code is non-zero on errors (`--strict` also
+fails on warnings) so it can run in CI or a cron job.
+
+### `check` — fleet health, one command
+
+```console
+$ vps-toolkit check
+OK   vps1  os=Ubuntu 24.04 LTS load=0.12 mem_avail=71% disk=42% failed=0 pending=3 ssh_fails24h=2
+WARN vps5  os=Ubuntu 22.04.5 LTS load=0.40 mem_avail=8% disk=91% failed=1 pending=77 ssh_fails24h=120
+     - memory available below 10% (8%)
+     - root disk above 85% (91%)
+     - 1 failed systemd service(s)
+     - 120 failed SSH password attempts in 24h
+
+2 host(s): 1 ok, 1 with warnings, 0 unreachable
+```
+
+Hosts are checked **in parallel** (one unreachable host never blocks the
+others), nothing is installed on the remote side — a small read-only bash
+script is piped over `ssh ... bash -s`. `--json` and `--strict` are supported.
+
+### `exec` — one command, one host
+
+```console
+$ vps-toolkit exec vps5 -- journalctl -u ssh -n 20 --no-pager
+```
+
+## Safety properties
+
+- Config edits are preceded by a timestamped backup (`config.bak-YYYYMMDD-HHMMSS`).
+- Duplicate aliases are refused instead of silently shadowed.
+- New blocks are inserted **before** `Host *`, matching OpenSSH's
+  first-match-wins semantics.
+- Private key files are never read beyond a header check (`PRIVATE KEY-----`)
+  used to classify the file; no key material is copied, printed or stored.
+- All SSH runs use `BatchMode=yes`: the tool never prompts for passwords and
+  never hangs waiting for input.
+
+## Limitations
+
+- `Include` directives are not followed, and `Match` blocks are not evaluated
+  semantically — the doctor audits the main config file you point it at.
+- Pending-update counting uses `apt` where available.
+- Health thresholds are fixed constants (see `health.py`), chosen for small
+  VPSes; adjust them in code if your fleet needs different ones.
+
+## Development
+
+```bash
+PYTHONPATH=src python -m unittest discover -s tests -v
+```
+
+## Authors & AI assistance
+
+See [AUTHORS.md](AUTHORS.md). In short: initiated, directed and published by
+**Harun928**, researched, implemented, tested and documented with the
+autonomous assistance of an **AI coding agent in OpenCode (Muse Ember)**.
+Credit belongs to the human maintainer for the product decisions and access,
+and the AI agent is credited openly as co-author of the implementation —
+this repository does not pretend a human wrote every line alone.
+
+## License
+
+MIT — Copyright (c) 2026 Harun928 (see [LICENSE](LICENSE)).
