@@ -11,6 +11,7 @@ from typing import List, Optional
 
 from . import __version__
 from .health import check_host, format_report
+from .report import build_report, render_markdown
 from .sshconfig import (
     add_host_to_config,
     classify_key_file,
@@ -236,6 +237,23 @@ def cmd_completions(args) -> int:
     return 0
 
 
+def cmd_export(args) -> int:
+    config_path = Path(args.config)
+    _load(config_path)
+    report = build_report(config_path, include_check=args.check, timeout=args.timeout)
+    if args.format == "markdown":
+        text = render_markdown(report)
+    else:
+        text = json.dumps(report, indent=2)
+    if args.output:
+        out = Path(args.output)
+        out.write_text(text + "\n", encoding="utf-8")
+        print("Report written: %s (%d host(s))" % (out, len(report["hosts"])))
+    else:
+        print(text)
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="vps-toolkit", description=__doc__)
     p.add_argument("--config", default=str(DEFAULT_CONFIG), help="path to ssh config (default: ~/.ssh/config)")
@@ -281,6 +299,13 @@ def build_parser() -> argparse.ArgumentParser:
     pcomp = sub.add_parser("completions", help="print a shell completion script (bash or powershell)")
     pcomp.add_argument("shell", choices=["bash", "powershell"])
     pcomp.set_defaults(func=cmd_completions)
+
+    pexp = sub.add_parser("export", help="write an inventory/doctor/health report as JSON or Markdown")
+    pexp.add_argument("--output", "-o", default=None, help="output file (default: stdout)")
+    pexp.add_argument("--format", choices=["json", "markdown"], default="json")
+    pexp.add_argument("--check", action="store_true", help="also run live health checks and include them")
+    pexp.add_argument("--timeout", type=int, default=60)
+    pexp.set_defaults(func=cmd_export)
     return p
 
 

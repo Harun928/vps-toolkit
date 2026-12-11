@@ -7,6 +7,6 @@ Working queue for vps-toolkit. Items are picked up in order; checked items shipp
 - [x] 0.3.0 - bash / PowerShell completions
 - [x] 0.4.0 - Follow `Include` directives in list/check/doctor, with per-host source file
 - [x] 0.5.0 - Match-block awareness in doctor (flagged for manual review)
-- [ ] `export` command: inventory + doctor findings + last health snapshot as one JSON/Markdown report
+- [x] 0.6.0 - `export` command (JSON/Markdown report, optional live health snapshot)
 - [ ] Per-host elapsed time and slow-host flag in `check`
 - [ ] Tags via `# Tags:` comments above Host entries, usable as check/exec filters

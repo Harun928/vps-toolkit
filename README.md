@@ -138,6 +138,18 @@ $ vps-toolkit completions powershell >> $PROFILE
 After sourcing, subcommands complete with Tab, and after `check` your host
 aliases from ~/.ssh/config complete too.
 
+### `export` - one report file for your fleet
+
+```console
+$ vps-toolkit export --check --format markdown --output report.md
+$ vps-toolkit export --output report.json
+```
+
+Writes the inventory (with per-host source file and key status), the doctor
+findings, and - with `--check` - a live health snapshot per host, as JSON
+(default) or Markdown, to a file or stdout. Handy for attaching to a ticket
+or diffing your fleet over time.
+
 ## Safety properties
 
 - Config edits are preceded by a timestamped backup (`config.bak-YYYYMMDD-HHMMSS`).
@@ -180,6 +192,12 @@ aliases from ~/.ssh/config complete too.
 
 ### 0.5.0
 - doctor: flag `Match` blocks (global and per-host) for manual review
+
+## Changelog
+
+### 0.6.0
+- new `export` command: inventory + doctor findings + optional live health
+  snapshot as a JSON or Markdown report file
 
 ## Development
 
