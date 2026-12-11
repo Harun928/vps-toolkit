@@ -290,6 +290,27 @@ def cmd_probe(args) -> int:
     return 1 if (down and not args.no_fail) else 0
 
 
+def _scp_base(args):
+    return ["scp", "-o", "BatchMode=yes", "-F", str(Path(args.config))]
+
+
+def cmd_send(args) -> int:
+    local = Path(args.local_path)
+    if not local.exists():
+        print("ERROR: local path not found: %s" % local, file=sys.stderr)
+        return 1
+    remote = args.remote_path or local.name
+    proc = subprocess.run(_scp_base(args) + [str(local), "%s:%s" % (args.alias, remote)])
+    return proc.returncode
+
+
+def cmd_fetch(args) -> int:
+    remote_name = Path(args.remote_path).name or args.remote_path
+    local = Path(args.local_path) if args.local_path else Path(remote_name)
+    proc = subprocess.run(_scp_base(args) + ["%s:%s" % (args.alias, args.remote_path), str(local)])
+    return proc.returncode
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="vps-toolkit", description=__doc__)
     p.add_argument("--config", default=str(DEFAULT_CONFIG), help="path to ssh config (default: ~/.ssh/config)")
@@ -353,6 +374,18 @@ def build_parser() -> argparse.ArgumentParser:
     pp.add_argument("--json", action="store_true")
     pp.add_argument("--no-fail", action="store_true", help="exit 0 even when hosts are down")
     pp.set_defaults(func=cmd_probe)
+
+    psend = sub.add_parser("send", help="copy a local file to a host: send <alias> <local> [remote_path]")
+    psend.add_argument("alias")
+    psend.add_argument("local_path")
+    psend.add_argument("remote_path", nargs="?", default=None)
+    psend.set_defaults(func=cmd_send)
+
+    pfetch = sub.add_parser("fetch", help="copy a remote file to here: fetch <alias> <remote_path> [local_path]")
+    pfetch.add_argument("alias")
+    pfetch.add_argument("remote_path")
+    pfetch.add_argument("local_path", nargs="?", default=None)
+    pfetch.set_defaults(func=cmd_fetch)
     return p
 
 

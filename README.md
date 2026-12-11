@@ -183,6 +183,17 @@ No SSH login and no key needed - it separates "server/network down" from
 "server up but auth failing" in one step. Exit code is non-zero when any
 host is down (`--no-fail` to override). Supports `--tags` and `--json`.
 
+### `send` / `fetch` - copy files using the configured identity
+
+```console
+$ vps-toolkit send vps5 ./app.tar.gz /tmp/
+$ vps-toolkit fetch vps5 /var/log/app.log ./app.log
+```
+
+Thin, predictable wrappers around `scp` that always use BatchMode and the
+ssh config you pointed the tool at (`-F`), so the configured IdentityFile
+and every other per-host option apply exactly as they do for `ssh <alias>`.
+
 ## Safety properties
 
 - Config edits are preceded by a timestamped backup (`config.bak-YYYYMMDD-HHMMSS`).
@@ -267,6 +278,11 @@ host is down (`--no-fail` to override). Supports `--tags` and `--json`.
 ### 1.2.0
 - doctor: informational stale known_hosts entries (no matching Host block
   or HostName); hashed entries are skipped, `--known-hosts` sets the path
+
+## Changelog
+
+### 1.3.0
+- new `send` / `fetch` commands wrapping scp with the configured identity
 
 ## Development
 
