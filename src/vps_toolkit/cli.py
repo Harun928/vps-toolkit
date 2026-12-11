@@ -198,7 +198,7 @@ _vps_toolkit() {
     local cur opts
     COMPREPLY=()
     cur="${COMP_WORDS[COMP_CWORD]}"
-    opts="list add doctor check exec deploy-key completions --help --version"
+    opts="list add doctor check exec deploy-key completions export probe send fetch pick --help --version"
     if [[ ${COMP_WORDS[1]:-} == "check" ]]; then
         local hosts
         hosts=$(awk '/^[Hh]ost[ \t]+/ {for(i=2;i<=NF;i++) if($i !~ /[*?!]/) print $i}' ~/.ssh/config 2>/dev/null)
@@ -214,7 +214,7 @@ complete -F _vps_toolkit vps-toolkit
 POWERSHELL_COMPLETION = r"""# PowerShell completion for vps-toolkit - dot-source or paste into $PROFILE
 Register-ArgumentCompleter -CommandName vps-toolkit -ScriptBlock {
     param($wordToComplete, $commandAst, $cursorPosition)
-    $commands = @("list", "add", "doctor", "check", "exec", "deploy-key", "completions", "--help", "--version")
+    $commands = @("list", "add", "doctor", "check", "exec", "deploy-key", "completions", "export", "probe", "send", "fetch", "pick", "--help", "--version")
     $elements = @($commandAst.CommandElements | ForEach-Object { $_.Extent.Text })
     $candidates = $commands
     if ($elements.Count -ge 2 -and $elements[1] -eq "check") {
@@ -311,6 +311,53 @@ def cmd_fetch(args) -> int:
     return proc.returncode
 
 
+def choose_host(candidates, input_fn=input, print_fn=print):
+    """Filter-and-select loop. Returns the chosen alias or None when quit/EOF."""
+    current = list(candidates)
+    while True:
+        print_fn("Hosts:")
+        for i, name in enumerate(current, 1):
+            print_fn("  %d) %s" % (i, name))
+        try:
+            raw = input_fn("Type to filter, number to select, q to quit: ")
+        except EOFError:
+            return None
+        q = (raw or "").strip()
+        if q.lower() == "q":
+            return None
+        if q.isdigit():
+            idx = int(q)
+            if 1 <= idx <= len(current):
+                return current[idx - 1]
+            print_fn("Invalid number.")
+            continue
+        if q and q in current:
+            return q
+        filtered = [c for c in candidates if q.lower() in c.lower()] if q else list(candidates)
+        if filtered:
+            current = filtered
+        else:
+            print_fn("No matches.")
+
+
+def cmd_pick(args) -> int:
+    parsed = _load(Path(args.config))
+    candidates = aliases_with_tags(parsed, parse_tag_filter(getattr(args, "tags", None)))
+    if not candidates:
+        print("ERROR: no hosts found", file=sys.stderr)
+        return 1
+    alias = choose_host(candidates)
+    if alias is None:
+        print("Cancelled.")
+        return 130
+    if args.dry_run:
+        print("Selected: %s" % alias)
+        print("Would run: ssh %s" % alias)
+        return 0
+    proc = subprocess.run(["ssh", "-F", str(Path(args.config)), alias])
+    return proc.returncode
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="vps-toolkit", description=__doc__)
     p.add_argument("--config", default=str(DEFAULT_CONFIG), help="path to ssh config (default: ~/.ssh/config)")
@@ -386,6 +433,11 @@ def build_parser() -> argparse.ArgumentParser:
     pfetch.add_argument("remote_path")
     pfetch.add_argument("local_path", nargs="?", default=None)
     pfetch.set_defaults(func=cmd_fetch)
+
+    ppick = sub.add_parser("pick", help="interactive host picker: type to filter, number to connect")
+    ppick.add_argument("--tags", action="append", default=None, help="only hosts with these tags (comma-separated, repeatable)")
+    ppick.add_argument("--dry-run", action="store_true", help="print the selected alias instead of connecting")
+    ppick.set_defaults(func=cmd_pick)
     return p
 
 

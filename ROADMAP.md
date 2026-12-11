@@ -17,4 +17,4 @@ Working queue for vps-toolkit. Items are picked up in order; checked items shipp
 - [x] 1.1.0 - Doctor: ProxyJump chain sanity (undefined aliases, self-jumps, loops)
 - [x] 1.2.0 - Doctor: stale known_hosts entries reported as info
 - [x] 1.3.0 - `send` / `fetch` commands wrapping scp with the configured identity
-- [ ] Interactive host picker (fzf-style) for terminal use
+- [x] 1.4.0 - Interactive host picker (`pick`: type-to-filter, number-to-connect, no curses)

@@ -194,6 +194,23 @@ Thin, predictable wrappers around `scp` that always use BatchMode and the
 ssh config you pointed the tool at (`-F`), so the configured IdentityFile
 and every other per-host option apply exactly as they do for `ssh <alias>`.
 
+### `pick` - interactive host picker
+
+```console
+$ vps-toolkit pick
+Hosts:
+  1) vps1
+  2) vps5
+Type to filter, number to select, q to quit: vps
+1
+ssh vps1   # connects
+```
+
+A dependency-free filter-and-select loop (no curses, works in any terminal,
+including over a plain ssh session): type to narrow the list, enter a number
+or the exact alias to connect, `q` to quit. `--dry-run` prints the selection
+instead of connecting; `--tags` restricts the candidate list.
+
 ## Safety properties
 
 - Config edits are preceded by a timestamped backup (`config.bak-YYYYMMDD-HHMMSS`).
@@ -283,6 +300,12 @@ and every other per-host option apply exactly as they do for `ssh <alias>`.
 
 ### 1.3.0
 - new `send` / `fetch` commands wrapping scp with the configured identity
+
+## Changelog
+
+### 1.4.0
+- new `pick` command: interactive filter-and-select host picker
+- completion scripts now list every subcommand
 
 ## Development
 
