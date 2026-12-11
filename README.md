@@ -91,7 +91,7 @@ warning vps2: alias is defined in multiple Host blocks (lines 8, 22); ...
 Checks: duplicate aliases, missing / non-private / unreadable `IdentityFile`s,
 loose key permissions (POSIX), invalid ports, missing `HostName`,
 `StrictHostKeyChecking=no`, `ForwardAgent=yes` on `Host *`, and a `Host *`
-block that is not last. Exit code is non-zero on errors (`--strict` also
+block that is not last. It also warns on CRLF line endings and on `Include` patterns that match no files. Exit code is non-zero on errors (`--strict` also
 fails on warnings) so it can run in CI or a cron job.
 
 ### `check` — fleet health, one command
@@ -118,6 +118,16 @@ script is piped over `ssh ... bash -s`. `--json` and `--strict` are supported.
 $ vps-toolkit exec vps5 -- journalctl -u ssh -n 20 --no-pager
 ```
 
+### `deploy-key` - install the key on a new server
+
+```console
+$ vps-toolkit deploy-key vps6
+```
+
+Runs `ssh-copy-id` with the `IdentityFile` configured for that host, so the
+public key lands in the server authorized_keys without you typing the
+`-i` flag by hand. (Requires `ssh-copy-id` on PATH; common on Linux/macOS.)
+
 ## Safety properties
 
 - Config edits are preceded by a timestamped backup (`config.bak-YYYYMMDD-HHMMSS`).
@@ -136,6 +146,12 @@ $ vps-toolkit exec vps5 -- journalctl -u ssh -n 20 --no-pager
 - Pending-update counting uses `apt` where available.
 - Health thresholds are fixed constants (see `health.py`), chosen for small
   VPSes; adjust them in code if your fleet needs different ones.
+
+## Changelog
+
+### 0.2.0
+- doctor: warn on CRLF line endings and on `Include` patterns matching no files
+- new `deploy-key` command wrapping ssh-copy-id with the configured IdentityFile
 
 ## Development
 

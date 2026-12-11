@@ -132,7 +132,7 @@ def classify_key_file(path_str: str) -> str:
     return "invalid-format"
 
 
-def diagnose(parsed: ParsedConfig) -> List[Finding]:
+def diagnose(parsed: ParsedConfig, raw_text=None, config_dir=None) -> List[Finding]:
     findings: List[Finding] = []
 
     for alias, lines in find_duplicate_aliases(parsed).items():
@@ -214,6 +214,32 @@ def diagnose(parsed: ParsedConfig) -> List[Finding]:
                         % (oct(expanded.stat().st_mode & 0o777), key_path),
                     ))
 
+    if raw_text is not None and "\r\n" in raw_text:
+        findings.append(Finding(
+            "warning", "(config)",
+            "config uses CRLF line endings; some parsers and tools expect LF only",
+        ))
+    if raw_text is not None:
+        include_sources = [("(global)", v) for k, v in parsed.global_options if k.lower() == "include"]
+        for entry in entries:
+            for k, v in entry.options:
+                if k.lower() == "include":
+                    include_sources.append((entry.alias or "(no alias)", v))
+        for alias_name, value in include_sources:
+            for token in value.split():
+                expanded = Path(token).expanduser()
+                if not expanded.is_absolute():
+                    base_dir = Path(config_dir).expanduser() if config_dir else (Path.home() / ".ssh")
+                    expanded = base_dir / expanded
+                if "*" in token or "?" in token:
+                    matches = list(expanded.parent.glob(expanded.name)) if expanded.parent.exists() else []
+                else:
+                    matches = [expanded] if expanded.exists() else []
+                if not matches:
+                    findings.append(Finding(
+                        "warning", alias_name,
+                        "Include pattern matches no files: %s" % token,
+                    ))
     return findings
 
 

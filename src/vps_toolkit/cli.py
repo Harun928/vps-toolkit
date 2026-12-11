@@ -103,8 +103,10 @@ def cmd_add(args) -> int:
 
 
 def cmd_doctor(args) -> int:
-    parsed = _load(Path(args.config))
-    findings = diagnose(parsed)
+    config_path = Path(args.config)
+    parsed = _load(config_path)
+    raw_text = config_path.read_text(encoding="utf-8-sig", errors="replace") if config_path.exists() else None
+    findings = diagnose(parsed, raw_text=raw_text, config_dir=str(config_path.parent))
     errors = [f for f in findings if f.severity == "error"]
     warnings = [f for f in findings if f.severity == "warning"]
     for f in findings:
@@ -156,6 +158,26 @@ def cmd_exec(args) -> int:
     return proc.returncode
 
 
+def cmd_deploy_key(args) -> int:
+    parsed = _load(Path(args.config))
+    entry = entry_for_alias(parsed, args.alias)
+    if entry is None:
+        print("ERROR: no Host entry named %s" % args.alias, file=sys.stderr)
+        return 1
+    identity = args.identity_file or entry.get("IdentityFile")
+    if not identity:
+        print("ERROR: no IdentityFile configured for %s" % args.alias, file=sys.stderr)
+        return 1
+    pub = identity[:-4] if identity.endswith(".pub") else identity + ".pub"
+    pub_path = Path(pub).expanduser()
+    if not pub_path.exists():
+        print("ERROR: public key not found: %s" % pub_path, file=sys.stderr)
+        return 1
+    print("Deploying %s to %s" % (pub_path, args.alias))
+    proc = subprocess.run(["ssh-copy-id", "-i", str(pub_path), args.alias])
+    return proc.returncode
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="vps-toolkit", description=__doc__)
     p.add_argument("--config", default=str(DEFAULT_CONFIG), help="path to ssh config (default: ~/.ssh/config)")
@@ -192,6 +214,11 @@ def build_parser() -> argparse.ArgumentParser:
     pe.add_argument("host")
     pe.add_argument("command", nargs=argparse.REMAINDER)
     pe.set_defaults(func=cmd_exec)
+
+    pk = sub.add_parser("deploy-key", help="install the configured public key on a host (ssh-copy-id)")
+    pk.add_argument("alias")
+    pk.add_argument("--identity-file", default=None, help="key to deploy (default: the host IdentityFile from the config)")
+    pk.set_defaults(func=cmd_deploy_key)
     return p
 
 
