@@ -161,6 +161,24 @@ def concrete_aliases(parsed: ParsedConfig) -> List[str]:
     return out
 
 
+def parse_effective_config(text: str) -> Dict[str, object]:
+    """Parse `ssh -G` output. Repeated identityfile lines collect into a list."""
+    out: Dict[str, object] = {}
+    for line in text.splitlines():
+        parts = line.strip().split(None, 1)
+        if len(parts) != 2:
+            continue
+        key = parts[0].lower()
+        value = parts[1].strip()
+        if key == "identityfile":
+            existing = out.setdefault(key, [])
+            if isinstance(existing, list):
+                existing.append(value)
+        elif key not in out:
+            out[key] = value
+    return out
+
+
 def parse_tag_filter(values) -> List[str]:
     """Normalize tag filter arguments (string, or iterable of strings) to a tag list."""
     if not values:

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
@@ -20,6 +21,7 @@ from .sshconfig import (
     diagnose,
     aliases_with_tags,
     entry_for_alias,
+    parse_effective_config,
     load_ssh_config,
     parse_tag_filter,
     parse_ssh_config_file,
@@ -198,7 +200,7 @@ _vps_toolkit() {
     local cur opts
     COMPREPLY=()
     cur="${COMP_WORDS[COMP_CWORD]}"
-    opts="list add doctor check exec deploy-key completions export probe send fetch pick run --help --version"
+    opts="list add doctor check exec deploy-key completions export probe send fetch pick run show edit --help --version"
     if [[ ${COMP_WORDS[1]:-} == "check" ]]; then
         local hosts
         hosts=$(awk '/^[Hh]ost[ \t]+/ {for(i=2;i<=NF;i++) if($i !~ /[*?!]/) print $i}' ~/.ssh/config 2>/dev/null)
@@ -214,7 +216,7 @@ complete -F _vps_toolkit vps-toolkit
 POWERSHELL_COMPLETION = r"""# PowerShell completion for vps-toolkit - dot-source or paste into $PROFILE
 Register-ArgumentCompleter -CommandName vps-toolkit -ScriptBlock {
     param($wordToComplete, $commandAst, $cursorPosition)
-    $commands = @("list", "add", "doctor", "check", "exec", "deploy-key", "completions", "export", "probe", "send", "fetch", "pick", "run", "--help", "--version")
+    $commands = @("list", "add", "doctor", "check", "exec", "deploy-key", "completions", "export", "probe", "send", "fetch", "pick", "run", "show", "edit", "--help", "--version")
     $elements = @($commandAst.CommandElements | ForEach-Object { $_.Extent.Text })
     $candidates = $commands
     if ($elements.Count -ge 2 -and $elements[1] -eq "check") {
@@ -406,6 +408,55 @@ def cmd_run(args) -> int:
     return 0 if ok == len(results) else 1
 
 
+def cmd_show(args) -> int:
+    config_path = Path(args.config)
+    proc = subprocess.run(
+        ["ssh", "-G", "-F", str(config_path), args.alias],
+        capture_output=True, text=True,
+    )
+    if proc.returncode != 0:
+        if proc.stderr:
+            print(proc.stderr, end="", file=sys.stderr)
+        return proc.returncode
+    effective = parse_effective_config(proc.stdout)
+    if args.json:
+        print(json.dumps(effective, indent=2, sort_keys=True))
+    else:
+        for key in sorted(effective):
+            value = effective[key]
+            if isinstance(value, list):
+                for item in value:
+                    print("%s %s" % (key, item))
+            else:
+                print("%s %s" % (key, value))
+    return 0
+
+
+def build_editor_command(editor: str, line_no: int, path) -> List[str]:
+    name = Path(editor).name.lower()
+    if name.endswith(".exe"):
+        name = name[:-4]
+    path_str = str(path)
+    if name in ("code", "codium"):
+        return [editor, "-g", "%s:%d" % (path_str, line_no)] if line_no else [editor, path_str]
+    if name in ("vim", "nvim", "vi", "nano", "emacs") and line_no:
+        return [editor, "+%d" % line_no, path_str]
+    return [editor, path_str]
+
+
+def cmd_edit(args) -> int:
+    config_path = Path(args.config)
+    parsed = _load(config_path)
+    entry = entry_for_alias(parsed, args.alias)
+    if entry is None:
+        print("ERROR: no Host entry named %s" % args.alias, file=sys.stderr)
+        return 1
+    target = Path(entry.source_file) if getattr(entry, "source_file", "") else config_path
+    editor = args.editor or os.environ.get("VISUAL") or os.environ.get("EDITOR") or ("notepad" if os.name == "nt" else "vi")
+    proc = subprocess.run(build_editor_command(editor, entry.line_no, target))
+    return proc.returncode
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="vps-toolkit", description=__doc__)
     p.add_argument("--config", default=str(DEFAULT_CONFIG), help="path to ssh config (default: ~/.ssh/config)")
@@ -494,6 +545,16 @@ def build_parser() -> argparse.ArgumentParser:
     prun.add_argument("--json", action="store_true")
     prun.add_argument("command", nargs=argparse.REMAINDER)
     prun.set_defaults(func=cmd_run)
+
+    pshow = sub.add_parser("show", help="effective config for an alias, as parsed by ssh -G")
+    pshow.add_argument("alias")
+    pshow.add_argument("--json", action="store_true")
+    pshow.set_defaults(func=cmd_show)
+
+    pedit = sub.add_parser("edit", help="open the config at a Host block in $EDITOR")
+    pedit.add_argument("alias")
+    pedit.add_argument("--editor", default=None, help="editor to use (default: $VISUAL/$EDITOR)")
+    pedit.set_defaults(func=cmd_edit)
     return p
 
 

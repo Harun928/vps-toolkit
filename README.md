@@ -224,6 +224,20 @@ summarizes how many succeeded, and exits non-zero if any host failed.
 `--json` emits machine-readable results for scripting. Selection is by
 `--hosts`, `--tags`, or all concrete hosts in the config.
 
+### `show` / `edit` - see and change exactly what ssh sees
+
+```console
+$ vps-toolkit show vps5 --json     # effective config from `ssh -G`
+$ vps-toolkit edit vps5            # opens $EDITOR at the Host block
+```
+
+`show` prints the options OpenSSH itself resolves for an alias (hostname,
+user, port, identity files, proxyjump and everything else), which is the
+fastest way to debug why a connection behaves unexpectedly. `edit` opens
+the file that actually contains the Host block (including included files)
+at the right line, honoring `$VISUAL`/`$EDITOR` (line-jump syntax for
+vim/nano/emacs/code style editors).
+
 ## Safety properties
 
 - Config edits are preceded by a timestamped backup (`config.bak-YYYYMMDD-HHMMSS`).
@@ -325,6 +339,12 @@ summarizes how many succeeded, and exits non-zero if any host failed.
 ### 1.5.0
 - new `run` command: parallel fleet-wide command execution with per-host
   timeout, JSON output and aggregate exit code
+
+## Changelog
+
+### 1.6.0
+- new `show` command (effective config via `ssh -G`, JSON or text)
+- new `edit` command (open the config at a Host block in $EDITOR)
 
 ## Development
 
