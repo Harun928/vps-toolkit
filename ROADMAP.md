@@ -25,5 +25,11 @@ Working queue for vps-toolkit. Items are picked up in order; checked items shipp
 - [x] 1.6.0 - `show` command: effective config for an alias as parsed by `ssh -G`
 - [x] 1.6.0 - `edit` command: open the config at a Host block in $EDITOR
 - [x] 1.7.0 - `discover` command: known_hosts candidates not yet in the config
-- [ ] `tunnel` command: start/stop/list SSH local forwards with a pidfile
+- [x] 1.8.0 - `tunnel` command: start/stop/list SSH local forwards with a pidfile
+
+## Next candidates
+
+- [ ] `tunnel stop-all` and pruning of dead tunnel records
+- [ ] `check --watch` mode (repeat fleet check every N seconds until Ctrl+C)
+- [ ] doctor: ssh config file permission check on POSIX
 - [ ] `discover` command: known_hosts candidates not yet in the config

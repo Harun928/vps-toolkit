@@ -251,6 +251,20 @@ Cross-checks known_hosts against the config aliases and HostNames and
 lists concrete hosts that have no Host block yet (hashed entries are
 skipped). `--known-hosts` overrides the file location; `--json` supported.
 
+### `tunnel` - SSH forwards you can manage
+
+```console
+$ vps-toolkit tunnel start web vps5 8080 127.0.0.1 80
+$ vps-toolkit tunnel start socks vps5 1080 --dynamic
+$ vps-toolkit tunnel list
+$ vps-toolkit tunnel stop web
+```
+
+Starts `ssh -N` forwards (local `-L` or SOCKS `-D`) with
+ExitOnForwardFailure, records pid/port/alias in a small JSON state file
+(`~/.local/state/vps-toolkit/tunnels.json`, override with `--state`), and
+`stop` terminates the recorded pid. `list` shows alive/dead status per pid.
+
 ## Safety properties
 
 - Config edits are preceded by a timestamped backup (`config.bak-YYYYMMDD-HHMMSS`).
@@ -363,6 +377,12 @@ skipped). `--known-hosts` overrides the file location; `--json` supported.
 
 ### 1.7.0
 - new `discover` command: known_hosts hosts not yet defined in the config
+
+## Changelog
+
+### 1.8.0
+- new `tunnel` command group: start/stop/list SSH local and SOCKS forwards
+  with a JSON state file and pid tracking
 
 ## Development
 

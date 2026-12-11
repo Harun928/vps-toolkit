@@ -14,6 +14,7 @@ from . import __version__
 from .health import check_host, format_report
 from .probe import probe_entry
 from .report import build_report, render_markdown
+from .tunnels import default_state_path, load_state, pid_exists, start_tunnel, stop_tunnel
 from .sshconfig import (
     add_host_to_config,
     classify_key_file,
@@ -201,7 +202,7 @@ _vps_toolkit() {
     local cur opts
     COMPREPLY=()
     cur="${COMP_WORDS[COMP_CWORD]}"
-    opts="list add doctor check exec deploy-key completions export probe send fetch pick run show edit discover --help --version"
+    opts="list add doctor check exec deploy-key completions export probe send fetch pick run show edit discover tunnel --help --version"
     if [[ ${COMP_WORDS[1]:-} == "check" ]]; then
         local hosts
         hosts=$(awk '/^[Hh]ost[ \t]+/ {for(i=2;i<=NF;i++) if($i !~ /[*?!]/) print $i}' ~/.ssh/config 2>/dev/null)
@@ -217,7 +218,7 @@ complete -F _vps_toolkit vps-toolkit
 POWERSHELL_COMPLETION = r"""# PowerShell completion for vps-toolkit - dot-source or paste into $PROFILE
 Register-ArgumentCompleter -CommandName vps-toolkit -ScriptBlock {
     param($wordToComplete, $commandAst, $cursorPosition)
-    $commands = @("list", "add", "doctor", "check", "exec", "deploy-key", "completions", "export", "probe", "send", "fetch", "pick", "run", "show", "edit", "discover", "--help", "--version")
+    $commands = @("list", "add", "doctor", "check", "exec", "deploy-key", "completions", "export", "probe", "send", "fetch", "pick", "run", "show", "edit", "discover", "tunnel", "--help", "--version")
     $elements = @($commandAst.CommandElements | ForEach-Object { $_.Extent.Text })
     $candidates = $commands
     if ($elements.Count -ge 2 -and $elements[1] -eq "check") {
@@ -480,6 +481,54 @@ def cmd_discover(args) -> int:
     return 0
 
 
+def cmd_tunnel(args) -> int:
+    state_path = Path(args.state) if getattr(args, "state", None) else default_state_path()
+    config_path = Path(args.config)
+    action = getattr(args, "tunnel_action", None)
+    if action == "start":
+        if args.dynamic and args.remote_port is not None:
+            print("ERROR: --dynamic takes no remote port", file=sys.stderr)
+            return 1
+        if not args.dynamic and args.remote_port is None:
+            print("ERROR: remote_port is required unless --dynamic is given", file=sys.stderr)
+            return 1
+        try:
+            record = start_tunnel(
+                state_path, config_path, args.name, args.alias, args.local_port,
+                remote_host=args.remote_host, remote_port=args.remote_port, dynamic=args.dynamic,
+            )
+        except (ValueError, RuntimeError) as exc:
+            print("ERROR: %s" % exc, file=sys.stderr)
+            return 1
+        forward = "SOCKS" if record["dynamic"] else "%d -> %s:%d" % (record["local_port"], record["remote_host"], record["remote_port"])
+        print("Tunnel %r started (pid %d): %s via %s" % (record["name"], record["pid"], forward, record["alias"]))
+        return 0
+    if action == "stop":
+        try:
+            record = stop_tunnel(state_path, args.name)
+        except KeyError:
+            print("ERROR: no tunnel named %r" % args.name, file=sys.stderr)
+            return 1
+        print("Tunnel %r stopped (pid %d)" % (record["name"], record.get("pid") or 0))
+        return 0
+    if action == "list":
+        records = load_state(state_path)
+        if args.json:
+            for r in records:
+                r["alive"] = pid_exists(int(r.get("pid") or 0))
+            print(json.dumps(records, indent=2))
+        elif records:
+            for r in records:
+                alive = pid_exists(int(r.get("pid") or 0))
+                forward = "SOCKS %d" % r["local_port"] if r.get("dynamic") else "%d->%s:%s" % (r["local_port"], r.get("remote_host"), r.get("remote_port"))
+                print("%-16s %-16s %-28s pid=%s %s" % (r.get("name"), r.get("alias"), forward, r.get("pid"), "alive" if alive else "DEAD"))
+        else:
+            print("No tunnels recorded.")
+        return 0
+    print("ERROR: tunnel action required (start|stop|list)", file=sys.stderr)
+    return 1
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="vps-toolkit", description=__doc__)
     p.add_argument("--config", default=str(DEFAULT_CONFIG), help="path to ssh config (default: ~/.ssh/config)")
@@ -583,6 +632,22 @@ def build_parser() -> argparse.ArgumentParser:
     pdisc.add_argument("--known-hosts", default=None, help="known_hosts file (default: alongside the ssh config)")
     pdisc.add_argument("--json", action="store_true")
     pdisc.set_defaults(func=cmd_discover)
+
+    ptun = sub.add_parser("tunnel", help="manage SSH port forwards (start/stop/list)")
+    ptun.add_argument("--state", default=None, help="tunnel state file (default: ~/.local/state/vps-toolkit/tunnels.json)")
+    ptun.set_defaults(func=cmd_tunnel)
+    tun_sub = ptun.add_subparsers(dest="tunnel_action")
+    ptun_start = tun_sub.add_parser("start", help="start a tunnel")
+    ptun_start.add_argument("name")
+    ptun_start.add_argument("alias")
+    ptun_start.add_argument("local_port", type=int)
+    ptun_start.add_argument("remote_host", nargs="?", default="127.0.0.1")
+    ptun_start.add_argument("remote_port", nargs="?", type=int, default=None)
+    ptun_start.add_argument("--dynamic", action="store_true", help="SOCKS dynamic forward instead of -L")
+    ptun_stop = tun_sub.add_parser("stop", help="stop a tunnel by name")
+    ptun_stop.add_argument("name")
+    ptun_list = tun_sub.add_parser("list", help="list recorded tunnels")
+    ptun_list.add_argument("--json", action="store_true")
     return p
 
 
