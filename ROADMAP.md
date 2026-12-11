@@ -32,5 +32,6 @@ Working queue for vps-toolkit. Items are picked up in order; checked items shipp
 - [x] 1.9.0 - `tunnel stop-all` and pruning of dead tunnel records
 - [x] 1.11.0 - `check --watch` mode (repeat fleet check every N seconds until Ctrl+C)
 - [x] 1.12.0 - `list --probe`: reachability column in inventory output
+- [x] 1.13.0 - `doctor --json` for CI pipelines
 - [x] 1.10.0 - doctor: ssh config file permission check on POSIX
 - [ ] `discover` command: known_hosts candidates not yet in the config

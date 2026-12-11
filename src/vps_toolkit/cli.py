@@ -148,6 +148,14 @@ def cmd_doctor(args) -> int:
                 findings.append(Finding("warning", "(config)", "%s has loose permissions (%s); expected owner-only access: %s" % (label, oct(mode), path)))
     errors = [f for f in findings if f.severity == "error"]
     warnings = [f for f in findings if f.severity == "warning"]
+    if getattr(args, "json", False):
+        print(json.dumps({
+            "config": str(config_path),
+            "errors": len(errors),
+            "warnings": len(warnings),
+            "findings": [{"severity": f.severity, "alias": f.alias, "message": f.message} for f in findings],
+        }, indent=2))
+        return 1 if (errors or (args.strict and warnings)) else 0
     for f in findings:
         print("%s %s: %s" % (f.severity, f.alias, f.message))
     print("\n%d host(s), %d error(s), %d warning(s)"
@@ -619,6 +627,7 @@ def build_parser() -> argparse.ArgumentParser:
     pd = sub.add_parser("doctor", help="audit the ssh config for rot and breakage")
     pd.add_argument("--strict", action="store_true", help="also fail on warnings")
     pd.add_argument("--known-hosts", default=None, help="known_hosts file to cross-check (default: alongside the ssh config)")
+    pd.add_argument("--json", action="store_true", help="print findings as JSON")
     pd.set_defaults(func=cmd_doctor)
 
     pc = sub.add_parser("check", help="health-check hosts over SSH (remote script, nothing installed)")

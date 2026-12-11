@@ -93,7 +93,7 @@ warning vps2: alias is defined in multiple Host blocks (lines 8, 22); ...
 Checks: duplicate aliases, missing / non-private / unreadable `IdentityFile`s,
 loose key permissions (POSIX), invalid ports, missing `HostName`,
 `StrictHostKeyChecking=no`, `ForwardAgent=yes` on `Host *`, and a `Host *`
-block that is not last. It also warns on CRLF line endings, on `Include` patterns that match no files, and flags every `Match` block for manual review (Match semantics are not evaluated). ProxyJump hops are checked for undefined aliases, self-jumps and loops. known_hosts entries with no matching Host block or HostName are reported as informational stale entries. On POSIX, loose permissions on the config file (and the .ssh directory) are also flagged. Exit code is non-zero on errors (`--strict` also
+block that is not last. It also warns on CRLF line endings, on `Include` patterns that match no files, and flags every `Match` block for manual review (Match semantics are not evaluated). ProxyJump hops are checked for undefined aliases, self-jumps and loops. known_hosts entries with no matching Host block or HostName are reported as informational stale entries. On POSIX, loose permissions on the config file (and the .ssh directory) are also flagged. `--json` emits the findings as JSON for CI tooling. Exit code is non-zero on errors (`--strict` also
 fails on warnings) so it can run in CI or a cron job.
 
 ### `check` — fleet health, one command
@@ -404,6 +404,11 @@ ExitOnForwardFailure, records pid/port/alias in a small JSON state file
 ### 1.12.0
 - `list --probe`: reachability and latency column in inventory output,
   included in `--json` rows as well
+
+## Changelog
+
+### 1.13.0
+- `doctor --json`: machine-readable findings for CI pipelines
 
 ## Development
 
