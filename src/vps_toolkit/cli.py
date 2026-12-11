@@ -17,8 +17,10 @@ from .sshconfig import (
     classify_key_file,
     concrete_aliases,
     diagnose,
+    aliases_with_tags,
     entry_for_alias,
     load_ssh_config,
+    parse_tag_filter,
     parse_ssh_config_file,
 )
 
@@ -48,7 +50,8 @@ def _generate_key(key_path: Path, comment: str) -> None:
 def cmd_list(args) -> int:
     parsed = _load(Path(args.config))
     rows = []
-    for alias in concrete_aliases(parsed):
+    selected = aliases_with_tags(parsed, parse_tag_filter(getattr(args, "tags", None)))
+    for alias in selected:
         entry = entry_for_alias(parsed, alias)
         key = entry.get("IdentityFile") if entry else None
         rows.append({
@@ -58,16 +61,18 @@ def cmd_list(args) -> int:
             "port": entry.get("Port") if entry else None,
             "identity_file": key,
             "source_file": entry.source_file if entry else None,
+            "tags": list(entry.tags) if entry and getattr(entry, "tags", None) else [],
             "key_status": classify_key_file(key) if key else "none",
         })
     if args.json:
         print(json.dumps(rows, indent=2))
         return 0
-    print("%-16s %-24s %-10s %-6s %-10s %s" % ("ALIAS", "HOSTNAME", "USER", "PORT", "KEY", "SOURCE"))
+    print("%-16s %-24s %-10s %-6s %-10s %-20s %s" % ("ALIAS", "HOSTNAME", "USER", "PORT", "KEY", "SOURCE", "TAGS"))
     for r in rows:
         source_name = Path(r["source_file"]).name if r.get("source_file") else "-"
-        print("%-16s %-24s %-10s %-6s %-10s %s" % (
-            r["alias"], r["hostname"] or "-", r["user"] or "-", r["port"] or "-", r["key_status"], source_name,
+        tags_text = ",".join(r.get("tags") or [])
+        print("%-16s %-24s %-10s %-6s %-10s %-20s %s" % (
+            r["alias"], r["hostname"] or "-", r["user"] or "-", r["port"] or "-", r["key_status"], source_name, tags_text,
         ))
     return 0
 
@@ -124,7 +129,10 @@ def cmd_doctor(args) -> int:
 
 def cmd_check(args) -> int:
     parsed = _load(Path(args.config))
-    aliases: List[str] = list(args.hosts) if args.hosts else concrete_aliases(parsed)
+    aliases: List[str] = list(args.hosts) if args.hosts else aliases_with_tags(parsed, parse_tag_filter(getattr(args, "tags", None)))
+    if args.hosts and getattr(args, "tags", None):
+        wanted = set(aliases_with_tags(parsed, parse_tag_filter(args.tags)))
+        aliases = [a for a in aliases if a in wanted]
     if not aliases:
         print("No hosts found in %s" % args.config)
         return 1
@@ -262,6 +270,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     pl = sub.add_parser("list", help="list hosts from the ssh config")
     pl.add_argument("--json", action="store_true")
+    pl.add_argument("--tags", action="append", default=None, help="only hosts with these tags (comma-separated, repeatable)")
     pl.set_defaults(func=cmd_list)
 
     pa = sub.add_parser("add", help="add a host (generates a key unless --no-generate-key)")
@@ -281,6 +290,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     pc = sub.add_parser("check", help="health-check hosts over SSH (remote script, nothing installed)")
     pc.add_argument("hosts", nargs="*", help="aliases to check (default: all concrete hosts)")
+    pc.add_argument("--tags", action="append", default=None, help="only hosts with these tags (comma-separated, repeatable)")
     pc.add_argument("--timeout", type=int, default=60)
     pc.add_argument("--json", action="store_true")
     pc.add_argument("--strict", action="store_true", help="exit 1 when any host has warnings")

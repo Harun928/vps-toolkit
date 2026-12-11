@@ -150,6 +150,24 @@ findings, and - with `--check` - a live health snapshot per host, as JSON
 (default) or Markdown, to a file or stdout. Handy for attaching to a ticket
 or diffing your fleet over time.
 
+### Tags
+
+Put a `# Tags:` comment directly above a Host block to group hosts:
+
+```console
+# Tags: prod, web
+Host web1
+```
+
+Then filter with comma-separated, repeatable `--tags`:
+
+```console
+$ vps-toolkit list --tags prod,web
+$ vps-toolkit check --tags prod
+```
+
+Tags are case-insensitive and also appear in `list --json` and `export` reports.
+
 ## Safety properties
 
 - Config edits are preceded by a timestamped backup (`config.bak-YYYYMMDD-HHMMSS`).
@@ -203,6 +221,12 @@ or diffing your fleet over time.
 
 ### 0.7.0
 - `check` reports per-host elapsed time and flags slow responses (> 20s)
+
+## Changelog
+
+### 0.8.0
+- `# Tags:` comments above Host blocks, with `--tags` filters on list/check
+  and tags included in list/export output
 
 ## Development
 

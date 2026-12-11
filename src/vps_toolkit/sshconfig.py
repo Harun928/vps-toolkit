@@ -26,6 +26,7 @@ class HostEntry:
     options: List[Tuple[str, str]] = field(default_factory=list)
     line_no: int = 0
     source_file: str = ""
+    tags: List[str] = field(default_factory=list)
 
     @property
     def alias(self) -> str:
@@ -62,16 +63,23 @@ class Finding:
 def parse_ssh_config_text(text: str) -> ParsedConfig:
     parsed = ParsedConfig()
     current: Optional[HostEntry] = None
+    pending_tags: List[str] = []
     for lineno, raw in enumerate(text.splitlines(), start=1):
         line = raw.strip()
-        if not line or line.startswith("#"):
+        if not line:
+            continue
+        if line.startswith("#"):
+            m = re.match(r"#\s*Tags:\s*(.+)$", line, re.IGNORECASE)
+            if m:
+                pending_tags = [tok for tok in re.split(r"[,\s]+", m.group(1).strip()) if tok]
             continue
         m = _KEYVAL_RE.match(line)
         if not m:
             continue
         key, value = m.group(1), m.group(2).strip()
         if key.lower() == "host":
-            current = HostEntry(patterns=value.split(), line_no=lineno)
+            current = HostEntry(patterns=value.split(), line_no=lineno, tags=list(pending_tags))
+            pending_tags = []
             parsed.entries.append(current)
         elif current is not None:
             current.options.append((key, value))
@@ -150,6 +158,35 @@ def concrete_aliases(parsed: ParsedConfig) -> List[str]:
         for pattern in entry.patterns:
             if is_concrete_alias(pattern) and pattern not in out:
                 out.append(pattern)
+    return out
+
+
+def parse_tag_filter(values) -> List[str]:
+    """Normalize tag filter arguments (string, or iterable of strings) to a tag list."""
+    if not values:
+        return []
+    if isinstance(values, str):
+        values = [values]
+    out: List[str] = []
+    for value in values:
+        for tok in re.split(r"[,\s]+", str(value).strip()):
+            if tok and tok not in out:
+                out.append(tok)
+    return out
+
+
+def aliases_with_tags(parsed: ParsedConfig, wanted) -> List[str]:
+    """Concrete aliases whose Host entry carries any of the wanted tags (case-insensitive)."""
+    wanted_set = {w.lower() for w in parse_tag_filter(wanted)}
+    if not wanted_set:
+        return concrete_aliases(parsed)
+    out: List[str] = []
+    for entry in parsed.entries:
+        entry_tags = {t.lower() for t in getattr(entry, "tags", [])}
+        if entry_tags & wanted_set:
+            for pattern in entry.patterns:
+                if is_concrete_alias(pattern) and pattern not in out:
+                    out.append(pattern)
     return out
 
 

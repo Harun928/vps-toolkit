@@ -37,6 +37,7 @@ def build_report(config_path, include_check=False, timeout=60, check_fn=None) ->
             "identity_file": key,
             "key_status": classify_key_file(key) if key else "none",
             "source_file": entry.source_file if entry else None,
+            "tags": list(entry.tags) if entry and getattr(entry, "tags", None) else [],
             "doctor_findings": [
                 {"severity": f.severity, "message": f.message}
                 for f in findings if f.alias == alias
@@ -77,6 +78,8 @@ def render_markdown(report: Dict) -> str:
         lines.append("- Key: %s (%s)" % (h.get("identity_file") or "-", h.get("key_status") or "-"))
         if h.get("source_file"):
             lines.append("- Source: `%s`" % h["source_file"])
+        if h.get("tags"):
+            lines.append("- Tags: %s" % ", ".join(h["tags"]))
         health = h.get("health")
         if health:
             if health.get("error"):
