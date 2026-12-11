@@ -20,6 +20,7 @@ from .sshconfig import (
     classify_key_file,
     concrete_aliases,
     diagnose,
+    Finding,
     aliases_with_tags,
     entry_for_alias,
     known_hosts_candidates,
@@ -123,6 +124,17 @@ def cmd_doctor(args) -> int:
     kh_path = Path(args.known_hosts) if getattr(args, "known_hosts", None) else config_path.parent / "known_hosts"
     kh_text = kh_path.read_text(encoding="utf-8-sig", errors="replace") if kh_path.exists() else None
     findings = diagnose(parsed, raw_text=raw_text, config_dir=str(config_path.parent), known_hosts_text=kh_text)
+    if os.name == "posix":
+        perm_targets = [("config file", config_path)]
+        if config_path.parent.name == ".ssh":
+            perm_targets.append((".ssh directory", config_path.parent))
+        for label, path in perm_targets:
+            try:
+                mode = path.stat().st_mode & 0o777
+            except OSError:
+                continue
+            if mode & 0o077:
+                findings.append(Finding("warning", "(config)", "%s has loose permissions (%s); expected owner-only access: %s" % (label, oct(mode), path)))
     errors = [f for f in findings if f.severity == "error"]
     warnings = [f for f in findings if f.severity == "warning"]
     for f in findings:
