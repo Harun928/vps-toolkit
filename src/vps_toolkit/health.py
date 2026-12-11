@@ -8,6 +8,7 @@ aborting the whole run.
 from __future__ import annotations
 
 import subprocess
+import time
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional
 
@@ -44,6 +45,7 @@ class HealthReport:
     ssh_fails_24h: int = -1
     reboot_required: bool = False
     error: str = ""
+    elapsed_sec: float = 0.0
 
     @property
     def mem_avail_pct(self) -> int:
@@ -66,6 +68,8 @@ class HealthReport:
             out.append("%d failed SSH password attempts in 24h" % self.ssh_fails_24h)
         if self.reboot_required:
             out.append("reboot required (kernel/packages updated)")
+        if self.elapsed_sec > 20:
+            out.append("slow response (%.1fs)" % self.elapsed_sec)
         return out
 
     @property
@@ -126,18 +130,20 @@ def check_host(alias: str, timeout: int = 60, ssh_bin: str = "ssh", config_path=
         alias,
         "bash", "-s",
     ]
+    started = time.monotonic()
     try:
         proc = subprocess.run(
             cmd, input=REMOTE_SCRIPT, capture_output=True, text=True, timeout=timeout,
         )
     except subprocess.TimeoutExpired:
-        return HealthReport(alias=alias, error="timeout after %ds" % timeout)
+        return HealthReport(alias=alias, error="timeout after %ds" % timeout, elapsed_sec=time.monotonic() - started)
     except OSError as exc:
-        return HealthReport(alias=alias, error="cannot run ssh: %s" % exc)
+        return HealthReport(alias=alias, error="cannot run ssh: %s" % exc, elapsed_sec=time.monotonic() - started)
     if proc.returncode != 0:
         first = (proc.stderr or proc.stdout or "").strip().splitlines()
-        return HealthReport(alias=alias, error=first[0] if first else "ssh exit %d" % proc.returncode)
+        return HealthReport(alias=alias, error=first[0] if first else "ssh exit %d" % proc.returncode, elapsed_sec=time.monotonic() - started)
     report = report_from_output(alias, proc.stdout)
+    report.elapsed_sec = time.monotonic() - started
     if not report.hostname and not report.os:
         report.error = "no health data received"
     return report
@@ -148,11 +154,11 @@ def format_report(report: HealthReport) -> str:
         return "FAIL %s  %s" % (report.alias, report.error)
     status = "OK  " if report.ok else "WARN"
     lines = [
-        "%s %s  os=%s load=%.2f mem_avail=%d%% disk=%d%% failed=%d pending=%d ssh_fails24h=%d"
+        "%s %s  os=%s load=%.2f mem_avail=%d%% disk=%d%% failed=%d pending=%d ssh_fails24h=%d time=%.1fs"
         % (
             status, report.alias, report.os or "?", report.load1 if report.load1 >= 0 else 0,
             report.mem_avail_pct, report.disk_pct, report.failed_services,
-            report.pending_updates, report.ssh_fails_24h,
+            report.pending_updates, report.ssh_fails_24h, report.elapsed_sec,
         )
     ]
     for warning in report.warnings:

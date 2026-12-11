@@ -108,7 +108,7 @@ WARN vps5  os=Ubuntu 22.04.5 LTS load=0.40 mem_avail=8% disk=91% failed=1 pendin
 2 host(s): 1 ok, 1 with warnings, 0 unreachable
 ```
 
-Hosts are checked **in parallel** (one unreachable host never blocks the
+`check` also reports per-host elapsed time and flags responses slower than 20 seconds as slow. Hosts are checked **in parallel** (one unreachable host never blocks the
 others), nothing is installed on the remote side — a small read-only bash
 script is piped over `ssh ... bash -s`. `--json` and `--strict` are supported.
 
@@ -198,6 +198,11 @@ or diffing your fleet over time.
 ### 0.6.0
 - new `export` command: inventory + doctor findings + optional live health
   snapshot as a JSON or Markdown report file
+
+## Changelog
+
+### 0.7.0
+- `check` reports per-host elapsed time and flags slow responses (> 20s)
 
 ## Development
 

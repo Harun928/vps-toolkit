@@ -135,7 +135,7 @@ def cmd_check(args) -> int:
             {"alias": r.alias, "error": r.error, "os": r.os, "load1": r.load1,
              "mem_avail_pct": r.mem_avail_pct, "disk_pct": r.disk_pct,
              "failed_services": r.failed_services, "pending_updates": r.pending_updates,
-             "ssh_fails_24h": r.ssh_fails_24h, "reboot_required": r.reboot_required,
+             "ssh_fails_24h": r.ssh_fails_24h, "reboot_required": r.reboot_required, "elapsed_sec": r.elapsed_sec,
              "warnings": r.warnings}
             for r in reports
         ], indent=2))
