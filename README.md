@@ -151,8 +151,8 @@ aliases from ~/.ssh/config complete too.
 
 ## Limitations
 
-- `Include` directives are not followed, and `Match` blocks are not evaluated
-  semantically — the doctor audits the main config file you point it at.
+- `Include` directives are followed for list/check/doctor (`add` writes to
+  the main config file), and `Match` blocks are not evaluated semantically.
 - Pending-update counting uses `apt` where available.
 - Health thresholds are fixed constants (see `health.py`), chosen for small
   VPSes; adjust them in code if your fleet needs different ones.
@@ -169,6 +169,12 @@ aliases from ~/.ssh/config complete too.
 - new `completions` command printing bash / PowerShell completion scripts
   (check completes host aliases from your ssh config)
 - ROADMAP.md added as the public work queue
+
+## Changelog
+
+### 0.4.0
+- Follow `Include` directives in list/check/doctor, cycle-safe and
+  depth-limited; each host remembers its source file (shown in `list`)
 
 ## Development
 

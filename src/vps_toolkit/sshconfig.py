@@ -25,6 +25,7 @@ class HostEntry:
     patterns: List[str]
     options: List[Tuple[str, str]] = field(default_factory=list)
     line_no: int = 0
+    source_file: str = ""
 
     @property
     def alias(self) -> str:
@@ -82,6 +83,61 @@ def parse_ssh_config_text(text: str) -> ParsedConfig:
 def parse_ssh_config_file(path: Path) -> ParsedConfig:
     text = Path(path).read_text(encoding="utf-8-sig", errors="replace")
     return parse_ssh_config_text(text)
+
+
+def load_ssh_config(path, _depth=0, _seen=None) -> ParsedConfig:
+    """Parse a config following Include directives (depth-limited, cycle-safe).
+
+    Includes found before the first Host block contribute their hosts first
+    (mirroring OpenSSH processing order); includes inside a block append
+    after the main file entries. Each entry records its source_file.
+    """
+    path = Path(path)
+    if _seen is None:
+        _seen = set()
+    try:
+        resolved = str(path.resolve())
+    except OSError:
+        resolved = str(path)
+    if _depth > 5 or resolved in _seen or not path.exists():
+        return ParsedConfig()
+    _seen.add(resolved)
+    parsed = parse_ssh_config_file(path)
+    result = ParsedConfig()
+    result.global_options.extend(
+        (k, v) for k, v in parsed.global_options if k.lower() != "include"
+    )
+    for entry in parsed.entries:
+        entry.source_file = str(path)
+
+    def include_tokens(pairs):
+        toks = []
+        for k, v in pairs:
+            if k.lower() == "include":
+                toks.extend(v.split())
+        return toks
+
+    def load_token(token):
+        expanded = Path(token).expanduser()
+        if not expanded.is_absolute():
+            expanded = path.parent / expanded
+        if "*" in token or "?" in token:
+            if expanded.parent.exists():
+                return [load_ssh_config(p, _depth + 1, _seen) for p in sorted(expanded.parent.glob(expanded.name))]
+            return []
+        return [load_ssh_config(expanded, _depth + 1, _seen)] if expanded.exists() else []
+
+    for tok in include_tokens(parsed.global_options):
+        for sub in load_token(tok):
+            result.global_options.extend(sub.global_options)
+            result.entries.extend(sub.entries)
+    result.entries.extend(parsed.entries)
+    for entry in parsed.entries:
+        for tok in include_tokens(entry.options):
+            for sub in load_token(tok):
+                result.global_options.extend(sub.global_options)
+                result.entries.extend(sub.entries)
+    return result
 
 
 def is_concrete_alias(pattern: str) -> bool:

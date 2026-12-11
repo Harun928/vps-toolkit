@@ -17,6 +17,7 @@ from .sshconfig import (
     concrete_aliases,
     diagnose,
     entry_for_alias,
+    load_ssh_config,
     parse_ssh_config_file,
 )
 
@@ -26,7 +27,7 @@ DEFAULT_CONFIG = Path.home() / ".ssh" / "config"
 def _load(config_path: Path):
     if not config_path.exists():
         raise SystemExit("ssh config not found: %s" % config_path)
-    return parse_ssh_config_file(config_path)
+    return load_ssh_config(config_path)
 
 
 def _generate_key(key_path: Path, comment: str) -> None:
@@ -55,15 +56,17 @@ def cmd_list(args) -> int:
             "user": entry.get("User") if entry else None,
             "port": entry.get("Port") if entry else None,
             "identity_file": key,
+            "source_file": entry.source_file if entry else None,
             "key_status": classify_key_file(key) if key else "none",
         })
     if args.json:
         print(json.dumps(rows, indent=2))
         return 0
-    print("%-16s %-24s %-10s %-6s %s" % ("ALIAS", "HOSTNAME", "USER", "PORT", "KEY"))
+    print("%-16s %-24s %-10s %-6s %-10s %s" % ("ALIAS", "HOSTNAME", "USER", "PORT", "KEY", "SOURCE"))
     for r in rows:
-        print("%-16s %-24s %-10s %-6s %s" % (
-            r["alias"], r["hostname"] or "-", r["user"] or "-", r["port"] or "-", r["key_status"],
+        source_name = Path(r["source_file"]).name if r.get("source_file") else "-"
+        print("%-16s %-24s %-10s %-6s %-10s %s" % (
+            r["alias"], r["hostname"] or "-", r["user"] or "-", r["port"] or "-", r["key_status"], source_name,
         ))
     return 0
 
