@@ -72,15 +72,24 @@ def cmd_list(args) -> int:
             "tags": list(entry.tags) if entry and getattr(entry, "tags", None) else [],
             "key_status": classify_key_file(key) if key else "none",
         })
+    if getattr(args, "probe", False):
+        probe_pairs = [(r["alias"], entry_for_alias(parsed, r["alias"])) for r in rows]
+        with ThreadPoolExecutor(max_workers=min(16, len(probe_pairs) or 1)) as pool:
+            probe_results = list(pool.map(lambda pair: probe_entry(pair[0], pair[1], timeout=getattr(args, "probe_timeout", 3.0)), probe_pairs))
+        for r, pr in zip(rows, probe_results):
+            r["probe"] = {"ok": pr.ok, "latency_ms": pr.latency_ms, "error": pr.error}
+            r["_probe_text"] = ("UP %.1fms" % pr.latency_ms) if pr.ok else "DOWN"
     if args.json:
-        print(json.dumps(rows, indent=2))
+        clean_rows = [{k: v for k, v in r.items() if not k.startswith("_")} for r in rows]
+        print(json.dumps(clean_rows, indent=2))
         return 0
-    print("%-16s %-24s %-10s %-6s %-10s %-20s %s" % ("ALIAS", "HOSTNAME", "USER", "PORT", "KEY", "SOURCE", "TAGS"))
+    print("%-16s %-24s %-10s %-6s %-10s %-20s %-20s %-12s" % ("ALIAS", "HOSTNAME", "USER", "PORT", "KEY", "SOURCE", "TAGS", "PROBE"))
     for r in rows:
         source_name = Path(r["source_file"]).name if r.get("source_file") else "-"
         tags_text = ",".join(r.get("tags") or [])
-        print("%-16s %-24s %-10s %-6s %-10s %-20s %s" % (
-            r["alias"], r["hostname"] or "-", r["user"] or "-", r["port"] or "-", r["key_status"], source_name, tags_text,
+        probe_text = r.get("_probe_text", "-")
+        print("%-16s %-24s %-10s %-6s %-10s %-20s %-20s %-12s" % (
+            r["alias"], r["hostname"] or "-", r["user"] or "-", r["port"] or "-", r["key_status"], source_name, tags_text, probe_text,
         ))
     return 0
 
@@ -592,6 +601,8 @@ def build_parser() -> argparse.ArgumentParser:
     pl = sub.add_parser("list", help="list hosts from the ssh config")
     pl.add_argument("--json", action="store_true")
     pl.add_argument("--tags", action="append", default=None, help="only hosts with these tags (comma-separated, repeatable)")
+    pl.add_argument("--probe", action="store_true", help="also TCP-probe every listed host in parallel")
+    pl.add_argument("--probe-timeout", type=float, default=3.0)
     pl.set_defaults(func=cmd_list)
 
     pa = sub.add_parser("add", help="add a host (generates a key unless --no-generate-key)")

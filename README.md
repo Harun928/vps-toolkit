@@ -69,7 +69,7 @@ vps1             203.0.113.1              ubuntu     22     private-key
 vps5             203.0.113.5              ubuntu     22     invalid-format
 ```
 
-`--json` prints the same rows as JSON for scripting.
+`--json` prints the same rows as JSON for scripting. `--probe` additionally TCP-probes every listed host in parallel and adds a PROBE column (also included in the JSON rows).
 
 ### `add` — add a host properly
 
@@ -398,6 +398,12 @@ ExitOnForwardFailure, records pid/port/alias in a small JSON state file
 
 ### 1.11.0
 - `check --watch` mode: repeat fleet checks on an interval until Ctrl+C
+
+## Changelog
+
+### 1.12.0
+- `list --probe`: reachability and latency column in inventory output,
+  included in `--json` rows as well
 
 ## Development
 
