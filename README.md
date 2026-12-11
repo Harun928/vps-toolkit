@@ -211,6 +211,19 @@ including over a plain ssh session): type to narrow the list, enter a number
 or the exact alias to connect, `q` to quit. `--dry-run` prints the selection
 instead of connecting; `--tags` restricts the candidate list.
 
+### `run` - the same command on many hosts, in parallel
+
+```console
+$ vps-toolkit run --hosts vps1,vps5 -- uptime
+$ vps-toolkit run --tags prod -- systemctl restart app
+```
+
+Runs the command over SSH on every selected host at once (bounded
+parallelism, per-host timeout), prints each host output under its alias,
+summarizes how many succeeded, and exits non-zero if any host failed.
+`--json` emits machine-readable results for scripting. Selection is by
+`--hosts`, `--tags`, or all concrete hosts in the config.
+
 ## Safety properties
 
 - Config edits are preceded by a timestamped backup (`config.bak-YYYYMMDD-HHMMSS`).
@@ -306,6 +319,12 @@ instead of connecting; `--tags` restricts the candidate list.
 ### 1.4.0
 - new `pick` command: interactive filter-and-select host picker
 - completion scripts now list every subcommand
+
+## Changelog
+
+### 1.5.0
+- new `run` command: parallel fleet-wide command execution with per-host
+  timeout, JSON output and aggregate exit code
 
 ## Development
 

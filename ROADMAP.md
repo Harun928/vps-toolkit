@@ -18,3 +18,11 @@ Working queue for vps-toolkit. Items are picked up in order; checked items shipp
 - [x] 1.2.0 - Doctor: stale known_hosts entries reported as info
 - [x] 1.3.0 - `send` / `fetch` commands wrapping scp with the configured identity
 - [x] 1.4.0 - Interactive host picker (`pick`: type-to-filter, number-to-connect, no curses)
+- [x] 1.5.0 - `run` command: parallel fleet-wide execution with timeouts and JSON output
+
+## Next candidates
+
+- [ ] `show` command: effective config for an alias as parsed by `ssh -G`
+- [ ] `edit` command: open the config at a Host block in $EDITOR
+- [ ] `tunnel` command: start/stop/list SSH local forwards with a pidfile
+- [ ] `discover` command: known_hosts candidates not yet in the config

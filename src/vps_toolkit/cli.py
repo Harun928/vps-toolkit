@@ -198,7 +198,7 @@ _vps_toolkit() {
     local cur opts
     COMPREPLY=()
     cur="${COMP_WORDS[COMP_CWORD]}"
-    opts="list add doctor check exec deploy-key completions export probe send fetch pick --help --version"
+    opts="list add doctor check exec deploy-key completions export probe send fetch pick run --help --version"
     if [[ ${COMP_WORDS[1]:-} == "check" ]]; then
         local hosts
         hosts=$(awk '/^[Hh]ost[ \t]+/ {for(i=2;i<=NF;i++) if($i !~ /[*?!]/) print $i}' ~/.ssh/config 2>/dev/null)
@@ -214,7 +214,7 @@ complete -F _vps_toolkit vps-toolkit
 POWERSHELL_COMPLETION = r"""# PowerShell completion for vps-toolkit - dot-source or paste into $PROFILE
 Register-ArgumentCompleter -CommandName vps-toolkit -ScriptBlock {
     param($wordToComplete, $commandAst, $cursorPosition)
-    $commands = @("list", "add", "doctor", "check", "exec", "deploy-key", "completions", "export", "probe", "send", "fetch", "pick", "--help", "--version")
+    $commands = @("list", "add", "doctor", "check", "exec", "deploy-key", "completions", "export", "probe", "send", "fetch", "pick", "run", "--help", "--version")
     $elements = @($commandAst.CommandElements | ForEach-Object { $_.Extent.Text })
     $candidates = $commands
     if ($elements.Count -ge 2 -and $elements[1] -eq "check") {
@@ -358,6 +358,54 @@ def cmd_pick(args) -> int:
     return proc.returncode
 
 
+def cmd_run(args) -> int:
+    command = list(args.command)
+    if command and command[0] == "--":
+        command = command[1:]
+    if not command:
+        print("ERROR: no remote command given (use -- before the command)", file=sys.stderr)
+        return 1
+    config_path = Path(args.config)
+    parsed = _load(config_path)
+    if getattr(args, "hosts", None):
+        aliases = parse_tag_filter(args.hosts)
+        if getattr(args, "tags", None):
+            wanted = set(aliases_with_tags(parsed, parse_tag_filter(args.tags)))
+            aliases = [a for a in aliases if a in wanted]
+    else:
+        aliases = aliases_with_tags(parsed, parse_tag_filter(getattr(args, "tags", None)))
+    if not aliases:
+        print("ERROR: no hosts selected", file=sys.stderr)
+        return 1
+
+    def run_one(alias):
+        try:
+            proc = subprocess.run(
+                ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=15", "-F", str(config_path), alias] + command,
+                capture_output=True, text=True, timeout=args.timeout,
+            )
+            return {"alias": alias, "exit": proc.returncode, "stdout": proc.stdout, "stderr": proc.stderr}
+        except subprocess.TimeoutExpired:
+            return {"alias": alias, "exit": -1, "stdout": "", "stderr": "timeout after %ds" % args.timeout}
+        except OSError as exc:
+            return {"alias": alias, "exit": -1, "stdout": "", "stderr": str(exc)}
+
+    with ThreadPoolExecutor(max_workers=min(16, len(aliases))) as pool:
+        results = list(pool.map(run_one, aliases))
+    if args.json:
+        print(json.dumps(results, indent=2))
+    else:
+        for r in results:
+            print("=== %s (exit %d) ===" % (r["alias"], r["exit"]))
+            if r["stdout"]:
+                print(r["stdout"], end="" if r["stdout"].endswith("\n") else "\n")
+            if r["stderr"]:
+                print(r["stderr"], end="" if r["stderr"].endswith("\n") else "\n", file=sys.stderr)
+    ok = sum(1 for r in results if r["exit"] == 0)
+    print("%d/%d host(s) succeeded" % (ok, len(results)))
+    return 0 if ok == len(results) else 1
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="vps-toolkit", description=__doc__)
     p.add_argument("--config", default=str(DEFAULT_CONFIG), help="path to ssh config (default: ~/.ssh/config)")
@@ -438,6 +486,14 @@ def build_parser() -> argparse.ArgumentParser:
     ppick.add_argument("--tags", action="append", default=None, help="only hosts with these tags (comma-separated, repeatable)")
     ppick.add_argument("--dry-run", action="store_true", help="print the selected alias instead of connecting")
     ppick.set_defaults(func=cmd_pick)
+
+    prun = sub.add_parser("run", help="run a command on many hosts in parallel: run --hosts a,b -- <command...>")
+    prun.add_argument("--hosts", action="append", default=None, help="aliases, comma-separated (repeatable)")
+    prun.add_argument("--tags", action="append", default=None, help="only hosts with these tags (comma-separated, repeatable)")
+    prun.add_argument("--timeout", type=int, default=120)
+    prun.add_argument("--json", action="store_true")
+    prun.add_argument("command", nargs=argparse.REMAINDER)
+    prun.set_defaults(func=cmd_run)
     return p
 
 
