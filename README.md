@@ -263,7 +263,7 @@ $ vps-toolkit tunnel stop web
 Starts `ssh -N` forwards (local `-L` or SOCKS `-D`) with
 ExitOnForwardFailure, records pid/port/alias in a small JSON state file
 (`~/.local/state/vps-toolkit/tunnels.json`, override with `--state`), and
-`stop` terminates the recorded pid. `list` shows alive/dead status per pid.
+`stop` terminates the recorded pid, `stop-all` stops every recorded tunnel, `prune` drops records whose pid is dead, and `list` shows alive/dead status per pid.
 
 ## Safety properties
 
@@ -383,6 +383,11 @@ ExitOnForwardFailure, records pid/port/alias in a small JSON state file
 ### 1.8.0
 - new `tunnel` command group: start/stop/list SSH local and SOCKS forwards
   with a JSON state file and pid tracking
+
+## Changelog
+
+### 1.9.0
+- `tunnel stop-all` and `tunnel prune` for bulk cleanup of forwards
 
 ## Development
 

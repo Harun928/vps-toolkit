@@ -14,7 +14,7 @@ from . import __version__
 from .health import check_host, format_report
 from .probe import probe_entry
 from .report import build_report, render_markdown
-from .tunnels import default_state_path, load_state, pid_exists, start_tunnel, stop_tunnel
+from .tunnels import default_state_path, load_state, pid_exists, prune_dead_tunnels, start_tunnel, stop_all_tunnels, stop_tunnel
 from .sshconfig import (
     add_host_to_config,
     classify_key_file,
@@ -503,6 +503,22 @@ def cmd_tunnel(args) -> int:
         forward = "SOCKS" if record["dynamic"] else "%d -> %s:%d" % (record["local_port"], record["remote_host"], record["remote_port"])
         print("Tunnel %r started (pid %d): %s via %s" % (record["name"], record["pid"], forward, record["alias"]))
         return 0
+    if action == "stop-all":
+        stopped = stop_all_tunnels(state_path)
+        if stopped:
+            for r in stopped:
+                print("Tunnel %r stopped (pid %d)" % (r["name"], r.get("pid") or 0))
+        else:
+            print("No tunnels recorded.")
+        return 0
+    if action == "prune":
+        removed = prune_dead_tunnels(state_path)
+        if removed:
+            for r in removed:
+                print("Pruned dead tunnel %r (pid %d)" % (r.get("name"), r.get("pid") or 0))
+        else:
+            print("No dead tunnels to prune.")
+        return 0
     if action == "stop":
         try:
             record = stop_tunnel(state_path, args.name)
@@ -647,6 +663,8 @@ def build_parser() -> argparse.ArgumentParser:
     ptun_stop = tun_sub.add_parser("stop", help="stop a tunnel by name")
     ptun_stop.add_argument("name")
     ptun_list = tun_sub.add_parser("list", help="list recorded tunnels")
+    tun_sub.add_parser("stop-all", help="stop every recorded tunnel")
+    tun_sub.add_parser("prune", help="drop records whose pid is dead")
     ptun_list.add_argument("--json", action="store_true")
     return p
 

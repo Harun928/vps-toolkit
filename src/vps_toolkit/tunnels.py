@@ -108,3 +108,24 @@ def stop_tunnel(state_path, name, kill_fn=None, pid_exists_fn=None) -> Dict:
             pass
     save_state(state_path, remaining)
     return record
+
+
+
+def stop_all_tunnels(state_path, kill_fn=None, pid_exists_fn=None) -> List[Dict]:
+    stopped = []
+    for record in list(load_state(state_path)):
+        stopped.append(stop_tunnel(state_path, record.get("name"), kill_fn=kill_fn, pid_exists_fn=pid_exists_fn))
+    return stopped
+
+
+def prune_dead_tunnels(state_path, pid_exists_fn=None) -> List[Dict]:
+    check = pid_exists_fn or pid_exists
+    alive: List[Dict] = []
+    removed: List[Dict] = []
+    for record in load_state(state_path):
+        if check(int(record.get("pid") or 0)):
+            alive.append(record)
+        else:
+            removed.append(record)
+    save_state(state_path, alive)
+    return removed
