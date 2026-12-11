@@ -178,6 +178,61 @@ def cmd_deploy_key(args) -> int:
     return proc.returncode
 
 
+BASH_COMPLETION = r"""# bash completion for vps-toolkit
+_vps_toolkit() {
+    local cur opts
+    COMPREPLY=()
+    cur="${COMP_WORDS[COMP_CWORD]}"
+    opts="list add doctor check exec deploy-key completions --help --version"
+    if [[ ${COMP_WORDS[1]:-} == "check" ]]; then
+        local hosts
+        hosts=$(awk '/^[Hh]ost[ \t]+/ {for(i=2;i<=NF;i++) if($i !~ /[*?!]/) print $i}' ~/.ssh/config 2>/dev/null)
+        COMPREPLY=( $(compgen -W "$hosts" -- "$cur") )
+        return 0
+    fi
+    COMPREPLY=( $(compgen -W "$opts" -- "$cur") )
+    return 0
+}
+complete -F _vps_toolkit vps-toolkit
+"""
+
+POWERSHELL_COMPLETION = r"""# PowerShell completion for vps-toolkit - dot-source or paste into $PROFILE
+Register-ArgumentCompleter -CommandName vps-toolkit -ScriptBlock {
+    param($wordToComplete, $commandAst, $cursorPosition)
+    $commands = @("list", "add", "doctor", "check", "exec", "deploy-key", "completions", "--help", "--version")
+    $elements = @($commandAst.CommandElements | ForEach-Object { $_.Extent.Text })
+    $candidates = $commands
+    if ($elements.Count -ge 2 -and $elements[1] -eq "check") {
+        $cfg = Join-Path $HOME ".ssh/config"
+        $candidates = @()
+        if (Test-Path $cfg) {
+            foreach ($line in Get-Content $cfg) {
+                if ($line -match "^Host\s+(.+)$") {
+                    foreach ($tok in ($Matches[1] -split "\s+")) {
+                        if ($tok -notmatch "[*?!]") { $candidates += $tok }
+                    }
+                }
+            }
+        }
+    }
+    $candidates | Where-Object { $_ -like "$wordToComplete*" } | ForEach-Object {
+        [System.Management.Automation.CompletionResult]::new($_, $_, "ParameterValue", $_)
+    }
+}
+"""
+
+
+def cmd_completions(args) -> int:
+    if args.shell == "bash":
+        print(BASH_COMPLETION)
+    elif args.shell == "powershell":
+        print(POWERSHELL_COMPLETION)
+    else:
+        print("ERROR: unsupported shell: %s" % args.shell, file=sys.stderr)
+        return 1
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="vps-toolkit", description=__doc__)
     p.add_argument("--config", default=str(DEFAULT_CONFIG), help="path to ssh config (default: ~/.ssh/config)")
@@ -219,6 +274,10 @@ def build_parser() -> argparse.ArgumentParser:
     pk.add_argument("alias")
     pk.add_argument("--identity-file", default=None, help="key to deploy (default: the host IdentityFile from the config)")
     pk.set_defaults(func=cmd_deploy_key)
+
+    pcomp = sub.add_parser("completions", help="print a shell completion script (bash or powershell)")
+    pcomp.add_argument("shell", choices=["bash", "powershell"])
+    pcomp.set_defaults(func=cmd_completions)
     return p
 
 

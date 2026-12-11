@@ -128,6 +128,16 @@ Runs `ssh-copy-id` with the `IdentityFile` configured for that host, so the
 public key lands in the server authorized_keys without you typing the
 `-i` flag by hand. (Requires `ssh-copy-id` on PATH; common on Linux/macOS.)
 
+### Shell completions
+
+```console
+$ vps-toolkit completions bash >> ~/.bash_completion
+$ vps-toolkit completions powershell >> $PROFILE
+```
+
+After sourcing, subcommands complete with Tab, and after `check` your host
+aliases from ~/.ssh/config complete too.
+
 ## Safety properties
 
 - Config edits are preceded by a timestamped backup (`config.bak-YYYYMMDD-HHMMSS`).
@@ -152,6 +162,13 @@ public key lands in the server authorized_keys without you typing the
 ### 0.2.0
 - doctor: warn on CRLF line endings and on `Include` patterns matching no files
 - new `deploy-key` command wrapping ssh-copy-id with the configured IdentityFile
+
+## Changelog
+
+### 0.3.0
+- new `completions` command printing bash / PowerShell completion scripts
+  (check completes host aliases from your ssh config)
+- ROADMAP.md added as the public work queue
 
 ## Development
 
