@@ -55,10 +55,25 @@ def _generate_key(key_path: Path, comment: str) -> None:
         print(pub.read_text(encoding="utf-8", errors="replace").strip())
 
 
+def select_aliases(parsed, hosts=None, tags=None):
+    """Resolve CLI host/tag selection to a concrete alias list.
+
+    Explicit hosts win, optionally intersected with the tagged hosts;
+    without hosts, tags filter the config (no tags means every host).
+    """
+    if hosts:
+        selected = list(hosts)
+        if tags:
+            wanted = set(aliases_with_tags(parsed, parse_tag_filter(tags)))
+            selected = [a for a in selected if a in wanted]
+        return selected
+    return aliases_with_tags(parsed, parse_tag_filter(tags))
+
+
 def cmd_list(args) -> int:
     parsed = _load(Path(args.config))
     rows = []
-    selected = aliases_with_tags(parsed, parse_tag_filter(getattr(args, "tags", None)))
+    selected = select_aliases(parsed, tags=getattr(args, "tags", None))
     for alias in selected:
         entry = entry_for_alias(parsed, alias)
         key = entry.get("IdentityFile") if entry else None
@@ -191,10 +206,7 @@ def cmd_check(args) -> int:
 
 def _check_once(args) -> int:
     parsed = _load(Path(args.config))
-    aliases: List[str] = list(args.hosts) if args.hosts else aliases_with_tags(parsed, parse_tag_filter(getattr(args, "tags", None)))
-    if args.hosts and getattr(args, "tags", None):
-        wanted = set(aliases_with_tags(parsed, parse_tag_filter(args.tags)))
-        aliases = [a for a in aliases if a in wanted]
+    aliases: List[str] = select_aliases(parsed, hosts=args.hosts, tags=getattr(args, "tags", None))
     if not aliases:
         print("No hosts found in %s" % args.config)
         return 1
@@ -326,10 +338,7 @@ def cmd_export(args) -> int:
 
 def cmd_probe(args) -> int:
     parsed = _load(Path(args.config))
-    aliases = list(args.hosts) if args.hosts else aliases_with_tags(parsed, parse_tag_filter(getattr(args, "tags", None)))
-    if args.hosts and getattr(args, "tags", None):
-        wanted = set(aliases_with_tags(parsed, parse_tag_filter(args.tags)))
-        aliases = [a for a in aliases if a in wanted]
+    aliases = select_aliases(parsed, hosts=args.hosts, tags=getattr(args, "tags", None))
     pairs = [(a, entry_for_alias(parsed, a)) for a in aliases]
     with ThreadPoolExecutor(max_workers=min(16, len(pairs) or 1)) as pool:
         results = list(pool.map(lambda pair: probe_entry(pair[0], pair[1], timeout=args.timeout), pairs))
@@ -426,13 +435,7 @@ def cmd_run(args) -> int:
         return 1
     config_path = Path(args.config)
     parsed = _load(config_path)
-    if getattr(args, "hosts", None):
-        aliases = parse_tag_filter(args.hosts)
-        if getattr(args, "tags", None):
-            wanted = set(aliases_with_tags(parsed, parse_tag_filter(args.tags)))
-            aliases = [a for a in aliases if a in wanted]
-    else:
-        aliases = aliases_with_tags(parsed, parse_tag_filter(getattr(args, "tags", None)))
+    aliases = select_aliases(parsed, hosts=parse_tag_filter(getattr(args, "hosts", None)) or None, tags=getattr(args, "tags", None))
     if not aliases:
         print("ERROR: no hosts selected", file=sys.stderr)
         return 1

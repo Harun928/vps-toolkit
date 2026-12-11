@@ -412,30 +412,12 @@ def diagnose(parsed: ParsedConfig, raw_text=None, config_dir=None, known_hosts_t
 
     if known_hosts_text is not None:
         known_hostnames = {e.get("HostName") for e in entries if e.get("HostName")}
-        seen_kh = set()
-        for raw_line in known_hosts_text.splitlines():
-            line = raw_line.strip()
-            if not line or line.startswith("#"):
-                continue
-            parts = line.split()
-            if parts and parts[0].startswith("@"):
-                parts = parts[1:]
-            if not parts:
-                continue
-            for token in parts[0].split(","):
-                host = token.strip()
-                if host.startswith("[") and "]" in host:
-                    host = host[1:host.index("]")]
-                if not host or host.startswith("|") or "*" in host or "?" in host:
-                    continue
-                if host in seen_kh:
-                    continue
-                seen_kh.add(host)
-                if host not in alias_set and host not in known_hostnames:
-                    findings.append(Finding(
-                        "info", "(known_hosts)",
-                        "known_hosts entry for %s has no matching Host block or HostName in this config" % host,
-                    ))
+        for host in parse_known_hosts_hosts(known_hosts_text):
+            if host not in alias_set and host not in known_hostnames:
+                findings.append(Finding(
+                    "info", "(known_hosts)",
+                    "known_hosts entry for %s has no matching Host block or HostName in this config" % host,
+                ))
 
     if raw_text is not None and "\r\n" in raw_text:
         findings.append(Finding(
