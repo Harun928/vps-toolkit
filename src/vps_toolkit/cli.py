@@ -116,7 +116,9 @@ def cmd_doctor(args) -> int:
     config_path = Path(args.config)
     parsed = _load(config_path)
     raw_text = config_path.read_text(encoding="utf-8-sig", errors="replace") if config_path.exists() else None
-    findings = diagnose(parsed, raw_text=raw_text, config_dir=str(config_path.parent))
+    kh_path = Path(args.known_hosts) if getattr(args, "known_hosts", None) else config_path.parent / "known_hosts"
+    kh_text = kh_path.read_text(encoding="utf-8-sig", errors="replace") if kh_path.exists() else None
+    findings = diagnose(parsed, raw_text=raw_text, config_dir=str(config_path.parent), known_hosts_text=kh_text)
     errors = [f for f in findings if f.severity == "error"]
     warnings = [f for f in findings if f.severity == "warning"]
     for f in findings:
@@ -312,6 +314,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     pd = sub.add_parser("doctor", help="audit the ssh config for rot and breakage")
     pd.add_argument("--strict", action="store_true", help="also fail on warnings")
+    pd.add_argument("--known-hosts", default=None, help="known_hosts file to cross-check (default: alongside the ssh config)")
     pd.set_defaults(func=cmd_doctor)
 
     pc = sub.add_parser("check", help="health-check hosts over SSH (remote script, nothing installed)")

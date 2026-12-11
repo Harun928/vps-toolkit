@@ -93,7 +93,7 @@ warning vps2: alias is defined in multiple Host blocks (lines 8, 22); ...
 Checks: duplicate aliases, missing / non-private / unreadable `IdentityFile`s,
 loose key permissions (POSIX), invalid ports, missing `HostName`,
 `StrictHostKeyChecking=no`, `ForwardAgent=yes` on `Host *`, and a `Host *`
-block that is not last. It also warns on CRLF line endings, on `Include` patterns that match no files, and flags every `Match` block for manual review (Match semantics are not evaluated). ProxyJump hops are checked for undefined aliases, self-jumps and loops. Exit code is non-zero on errors (`--strict` also
+block that is not last. It also warns on CRLF line endings, on `Include` patterns that match no files, and flags every `Match` block for manual review (Match semantics are not evaluated). ProxyJump hops are checked for undefined aliases, self-jumps and loops. known_hosts entries with no matching Host block or HostName are reported as informational stale entries. Exit code is non-zero on errors (`--strict` also
 fails on warnings) so it can run in CI or a cron job.
 
 ### `check` — fleet health, one command
@@ -261,6 +261,12 @@ host is down (`--no-fail` to override). Supports `--tags` and `--json`.
 ### 1.1.0
 - doctor: ProxyJump sanity - undefined jump aliases, self-jumps and
   ProxyJump loops are now reported
+
+## Changelog
+
+### 1.2.0
+- doctor: informational stale known_hosts entries (no matching Host block
+  or HostName); hashed entries are skipped, `--known-hosts` sets the path
 
 ## Development
 
