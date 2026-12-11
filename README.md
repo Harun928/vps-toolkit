@@ -91,7 +91,7 @@ warning vps2: alias is defined in multiple Host blocks (lines 8, 22); ...
 Checks: duplicate aliases, missing / non-private / unreadable `IdentityFile`s,
 loose key permissions (POSIX), invalid ports, missing `HostName`,
 `StrictHostKeyChecking=no`, `ForwardAgent=yes` on `Host *`, and a `Host *`
-block that is not last. It also warns on CRLF line endings and on `Include` patterns that match no files. Exit code is non-zero on errors (`--strict` also
+block that is not last. It also warns on CRLF line endings, on `Include` patterns that match no files, and flags every `Match` block for manual review (Match semantics are not evaluated). Exit code is non-zero on errors (`--strict` also
 fails on warnings) so it can run in CI or a cron job.
 
 ### `check` — fleet health, one command
@@ -175,6 +175,11 @@ aliases from ~/.ssh/config complete too.
 ### 0.4.0
 - Follow `Include` directives in list/check/doctor, cycle-safe and
   depth-limited; each host remembers its source file (shown in `list`)
+
+## Changelog
+
+### 0.5.0
+- doctor: flag `Match` blocks (global and per-host) for manual review
 
 ## Development
 

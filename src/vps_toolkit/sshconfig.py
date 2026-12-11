@@ -200,6 +200,9 @@ def diagnose(parsed: ParsedConfig, raw_text=None, config_dir=None) -> List[Findi
         ))
 
     entries = parsed.entries
+    for k, v in parsed.global_options:
+        if k.lower() == "match":
+            findings.append(Finding("warning", "(global)", "Match block present (%s); not evaluated semantically, review manually" % v))
     for idx, entry in enumerate(entries):
         if entry.is_wildcard() and idx != len(entries) - 1:
             findings.append(Finding(
@@ -212,6 +215,9 @@ def diagnose(parsed: ParsedConfig, raw_text=None, config_dir=None) -> List[Findi
         alias = entry.alias or "(no alias)"
         scope = "error" if entry.is_wildcard() else "warning"
 
+        for k, v in entry.options:
+            if k.lower() == "match":
+                findings.append(Finding("warning", alias, "Match block present (%s); not evaluated semantically, review manually" % v))
         strict = entry.get("StrictHostKeyChecking")
         if strict and strict.lower() == "no":
             findings.append(Finding(
