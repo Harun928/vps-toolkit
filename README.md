@@ -49,7 +49,9 @@ Requires Python 3.9+ and an OpenSSH client (`ssh`, `ssh-keygen`) on PATH.
 No third-party dependencies — standard library only.
 
 ```bash
-# from a clone:
+# from a clone (recommended: pipx, or a venv - very old system
+# pip/setuptools versions may not understand PEP 621 metadata):
+pipx install .
 pip install .
 
 # or run it straight from the source tree:
@@ -246,6 +248,13 @@ host is down (`--no-fail` to override). Supports `--tags` and `--json`.
 ### 0.9.0
 - new `probe` command: parallel TCP reachability + latency per host,
   no SSH login required
+
+## Changelog
+
+### 1.0.0
+- First stable release. Feature set: list / add / doctor / check / exec /
+  deploy-key / completions / export / probe, Include following, Tags,
+  CRLF + Match awareness in doctor, per-host elapsed/slow flags in check.
 
 ## Development
 

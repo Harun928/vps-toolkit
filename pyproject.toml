@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "vps-toolkit"
-version = "0.9.0"
+version = "1.0.0"
 description = "Manage a small fleet of VPS hosts through your existing ~/.ssh/config: add, list, doctor and fleet health-check over SSH."
 readme = "README.md"
 license = { text = "MIT" }
@@ -14,7 +14,7 @@ authors = [
 ]
 keywords = ["ssh", "vps", "fleet", "health-check", "devops"]
 classifiers = [
-    "Development Status :: 3 - Alpha",
+    "Development Status :: 5 - Production/Stable",
     "Environment :: Console",
     "License :: OSI Approved :: MIT License",
     "Programming Language :: Python :: 3",
