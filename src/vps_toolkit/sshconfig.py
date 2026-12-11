@@ -248,6 +248,7 @@ def diagnose(parsed: ParsedConfig, raw_text=None, config_dir=None) -> List[Findi
                 "shadowed by options already set inside Host *",
             ))
 
+    alias_set = set(concrete_aliases(parsed))
     for entry in entries:
         alias = entry.alias or "(no alias)"
         scope = "error" if entry.is_wildcard() else "warning"
@@ -268,6 +269,20 @@ def diagnose(parsed: ParsedConfig, raw_text=None, config_dir=None) -> List[Findi
                 "warning", alias,
                 "ForwardAgent=yes on Host * lets any server you connect to use your keys",
             ))
+        pj = entry.get("ProxyJump")
+        if pj and pj.lower() != "none":
+            for hop in pj.split(","):
+                hop = hop.strip()
+                if not hop or hop.lower() == "none":
+                    continue
+                hostpart = hop.split("@")[-1].split(":")[0].strip("[]")
+                if hostpart == alias:
+                    findings.append(Finding("error", alias, "ProxyJump points to itself"))
+                elif hostpart not in alias_set and "." not in hostpart and hostpart != "localhost":
+                    findings.append(Finding(
+                        "warning", alias,
+                        "ProxyJump refers to undefined alias %r (not defined in this config)" % hostpart,
+                    ))
 
         if not entry.is_wildcard():
             if not entry.get("HostName"):
@@ -312,6 +327,40 @@ def diagnose(parsed: ParsedConfig, raw_text=None, config_dir=None) -> List[Findi
                         "IdentityFile has loose permissions (%s); run: chmod 600 %s"
                         % (oct(expanded.stat().st_mode & 0o777), key_path),
                     ))
+
+    jump_graph = {}
+    for entry in entries:
+        pj = entry.get("ProxyJump")
+        if not pj or entry.is_wildcard() or pj.lower() == "none":
+            continue
+        targets = []
+        for hop in pj.split(","):
+            hop = hop.strip()
+            if not hop or hop.lower() == "none":
+                continue
+            hostpart = hop.split("@")[-1].split(":")[0].strip("[]")
+            if hostpart in alias_set:
+                targets.append(hostpart)
+        if entry.alias:
+            jump_graph[entry.alias] = targets
+    visited = set()
+    stack = []
+
+    def visit(node):
+        if node in stack:
+            cycle = stack[stack.index(node):] + [node]
+            findings.append(Finding("error", node, "ProxyJump loop detected: %s" % " -> ".join(cycle)))
+            return
+        if node in visited:
+            return
+        visited.add(node)
+        stack.append(node)
+        for nxt in jump_graph.get(node, []):
+            visit(nxt)
+        stack.pop()
+
+    for node in list(jump_graph):
+        visit(node)
 
     if raw_text is not None and "\r\n" in raw_text:
         findings.append(Finding(

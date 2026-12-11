@@ -1,4 +1,4 @@
 """vps-toolkit: manage a small fleet of VPS hosts through ~/.ssh/config."""
 
-__version__ = "1.0.0"
+__version__ = "1.1.0"
 __all__ = ["__version__"]
