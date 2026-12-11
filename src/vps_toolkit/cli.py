@@ -5,6 +5,8 @@ import argparse
 import json
 import os
 import subprocess
+import time
+from datetime import datetime, timezone
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -146,7 +148,31 @@ def cmd_doctor(args) -> int:
     return 0
 
 
+def watch_loop(run_once, interval, iterations=None, sleep_fn=None, print_fn=print):
+    """Repeat run_once every interval seconds until iterations reached or Ctrl+C."""
+    if sleep_fn is None:
+        sleep_fn = time.sleep
+    count = 0
+    try:
+        while True:
+            print_fn("--- check %s ---" % datetime.now(timezone.utc).isoformat())
+            code = run_once()
+            count += 1
+            if iterations is not None and count >= iterations:
+                return code
+            sleep_fn(interval)
+    except KeyboardInterrupt:
+        print_fn("Watch stopped.")
+        return 130
+
+
 def cmd_check(args) -> int:
+    if getattr(args, "watch", False):
+        return watch_loop(lambda: _check_once(args), interval=args.interval, iterations=args.watch_iterations)
+    return _check_once(args)
+
+
+def _check_once(args) -> int:
     parsed = _load(Path(args.config))
     aliases: List[str] = list(args.hosts) if args.hosts else aliases_with_tags(parsed, parse_tag_filter(getattr(args, "tags", None)))
     if args.hosts and getattr(args, "tags", None):
@@ -590,6 +616,9 @@ def build_parser() -> argparse.ArgumentParser:
     pc.add_argument("--timeout", type=int, default=60)
     pc.add_argument("--json", action="store_true")
     pc.add_argument("--strict", action="store_true", help="exit 1 when any host has warnings")
+    pc.add_argument("--watch", action="store_true", help="repeat the check every --interval seconds until Ctrl+C")
+    pc.add_argument("--interval", type=int, default=60)
+    pc.add_argument("--watch-iterations", type=int, default=None, help="stop after N iterations (default: forever)")
     pc.set_defaults(func=cmd_check)
 
     pe = sub.add_parser("exec", help="run a command on one host: exec <alias> -- <command...>")

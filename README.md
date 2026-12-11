@@ -110,7 +110,7 @@ WARN vps5  os=Ubuntu 22.04.5 LTS load=0.40 mem_avail=8% disk=91% failed=1 pendin
 2 host(s): 1 ok, 1 with warnings, 0 unreachable
 ```
 
-`check` also reports per-host elapsed time and flags responses slower than 20 seconds as slow. Hosts are checked **in parallel** (one unreachable host never blocks the
+`check --watch --interval 300` repeats the whole fleet check every interval seconds until Ctrl+C (exit 130). `check` also reports per-host elapsed time and flags responses slower than 20 seconds as slow. Hosts are checked **in parallel** (one unreachable host never blocks the
 others), nothing is installed on the remote side — a small read-only bash
 script is piped over `ssh ... bash -s`. `--json` and `--strict` are supported.
 
@@ -393,6 +393,11 @@ ExitOnForwardFailure, records pid/port/alias in a small JSON state file
 
 ### 1.10.0
 - doctor: warn on loose POSIX permissions of the config file and .ssh directory
+
+## Changelog
+
+### 1.11.0
+- `check --watch` mode: repeat fleet checks on an interval until Ctrl+C
 
 ## Development
 

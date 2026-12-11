@@ -30,6 +30,6 @@ Working queue for vps-toolkit. Items are picked up in order; checked items shipp
 ## Next candidates
 
 - [x] 1.9.0 - `tunnel stop-all` and pruning of dead tunnel records
-- [ ] `check --watch` mode (repeat fleet check every N seconds until Ctrl+C)
+- [x] 1.11.0 - `check --watch` mode (repeat fleet check every N seconds until Ctrl+C)
 - [x] 1.10.0 - doctor: ssh config file permission check on POSIX
 - [ ] `discover` command: known_hosts candidates not yet in the config
