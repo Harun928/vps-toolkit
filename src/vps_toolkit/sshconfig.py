@@ -179,6 +179,36 @@ def parse_effective_config(text: str) -> Dict[str, object]:
     return out
 
 
+def parse_known_hosts_hosts(text) -> List[str]:
+    """Concrete host tokens from known_hosts text (hashed/wildcard skipped, brackets/port stripped)."""
+    out: List[str] = []
+    for raw_line in (text or "").splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#"):
+            continue
+        parts = line.split()
+        if parts and parts[0].startswith("@"):
+            parts = parts[1:]
+        if not parts:
+            continue
+        for token in parts[0].split(","):
+            host = token.strip()
+            if host.startswith("[") and "]" in host:
+                host = host[1:host.index("]")]
+            if not host or host.startswith("|") or "*" in host or "?" in host:
+                continue
+            if host not in out:
+                out.append(host)
+    return out
+
+
+def known_hosts_candidates(parsed: ParsedConfig, known_hosts_text) -> List[str]:
+    """known_hosts hosts that are neither a config alias nor a configured HostName."""
+    hostnames = {e.get("HostName") for e in parsed.entries if e.get("HostName")}
+    aliases = set(concrete_aliases(parsed))
+    return [h for h in parse_known_hosts_hosts(known_hosts_text) if h not in aliases and h not in hostnames]
+
+
 def parse_tag_filter(values) -> List[str]:
     """Normalize tag filter arguments (string, or iterable of strings) to a tag list."""
     if not values:

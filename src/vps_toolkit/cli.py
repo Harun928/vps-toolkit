@@ -21,6 +21,7 @@ from .sshconfig import (
     diagnose,
     aliases_with_tags,
     entry_for_alias,
+    known_hosts_candidates,
     parse_effective_config,
     load_ssh_config,
     parse_tag_filter,
@@ -200,7 +201,7 @@ _vps_toolkit() {
     local cur opts
     COMPREPLY=()
     cur="${COMP_WORDS[COMP_CWORD]}"
-    opts="list add doctor check exec deploy-key completions export probe send fetch pick run show edit --help --version"
+    opts="list add doctor check exec deploy-key completions export probe send fetch pick run show edit discover --help --version"
     if [[ ${COMP_WORDS[1]:-} == "check" ]]; then
         local hosts
         hosts=$(awk '/^[Hh]ost[ \t]+/ {for(i=2;i<=NF;i++) if($i !~ /[*?!]/) print $i}' ~/.ssh/config 2>/dev/null)
@@ -216,7 +217,7 @@ complete -F _vps_toolkit vps-toolkit
 POWERSHELL_COMPLETION = r"""# PowerShell completion for vps-toolkit - dot-source or paste into $PROFILE
 Register-ArgumentCompleter -CommandName vps-toolkit -ScriptBlock {
     param($wordToComplete, $commandAst, $cursorPosition)
-    $commands = @("list", "add", "doctor", "check", "exec", "deploy-key", "completions", "export", "probe", "send", "fetch", "pick", "run", "show", "edit", "--help", "--version")
+    $commands = @("list", "add", "doctor", "check", "exec", "deploy-key", "completions", "export", "probe", "send", "fetch", "pick", "run", "show", "edit", "discover", "--help", "--version")
     $elements = @($commandAst.CommandElements | ForEach-Object { $_.Extent.Text })
     $candidates = $commands
     if ($elements.Count -ge 2 -and $elements[1] -eq "check") {
@@ -457,6 +458,28 @@ def cmd_edit(args) -> int:
     return proc.returncode
 
 
+def cmd_discover(args) -> int:
+    config_path = Path(args.config)
+    parsed = _load(config_path)
+    kh_path = Path(args.known_hosts) if getattr(args, "known_hosts", None) else config_path.parent / "known_hosts"
+    if not kh_path.exists():
+        print("ERROR: known_hosts not found: %s" % kh_path, file=sys.stderr)
+        return 1
+    text = kh_path.read_text(encoding="utf-8-sig", errors="replace")
+    candidates = known_hosts_candidates(parsed, text)
+    if args.json:
+        print(json.dumps([{"host": h} for h in candidates], indent=2))
+    else:
+        if candidates:
+            print("Hosts in known_hosts but not in %s:" % config_path)
+            for h in candidates:
+                print("  %s" % h)
+            print("%d candidate(s). Add one with: vps-toolkit add <alias> --hostname <host>" % len(candidates))
+        else:
+            print("No new candidates: every known_hosts host is already in the config.")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="vps-toolkit", description=__doc__)
     p.add_argument("--config", default=str(DEFAULT_CONFIG), help="path to ssh config (default: ~/.ssh/config)")
@@ -555,6 +578,11 @@ def build_parser() -> argparse.ArgumentParser:
     pedit.add_argument("alias")
     pedit.add_argument("--editor", default=None, help="editor to use (default: $VISUAL/$EDITOR)")
     pedit.set_defaults(func=cmd_edit)
+
+    pdisc = sub.add_parser("discover", help="list known_hosts hosts that are not in the config yet")
+    pdisc.add_argument("--known-hosts", default=None, help="known_hosts file (default: alongside the ssh config)")
+    pdisc.add_argument("--json", action="store_true")
+    pdisc.set_defaults(func=cmd_discover)
     return p
 
 

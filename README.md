@@ -238,6 +238,19 @@ the file that actually contains the Host block (including included files)
 at the right line, honoring `$VISUAL`/`$EDITOR` (line-jump syntax for
 vim/nano/emacs/code style editors).
 
+### `discover` - hosts you connected to but never aliased
+
+```console
+$ vps-toolkit discover
+Hosts in known_hosts but not in ~/.ssh/config:
+  198.51.100.9
+1 candidate(s). Add one with: vps-toolkit add <alias> --hostname <host>
+```
+
+Cross-checks known_hosts against the config aliases and HostNames and
+lists concrete hosts that have no Host block yet (hashed entries are
+skipped). `--known-hosts` overrides the file location; `--json` supported.
+
 ## Safety properties
 
 - Config edits are preceded by a timestamped backup (`config.bak-YYYYMMDD-HHMMSS`).
@@ -345,6 +358,11 @@ vim/nano/emacs/code style editors).
 ### 1.6.0
 - new `show` command (effective config via `ssh -G`, JSON or text)
 - new `edit` command (open the config at a Host block in $EDITOR)
+
+## Changelog
+
+### 1.7.0
+- new `discover` command: known_hosts hosts not yet defined in the config
 
 ## Development
 
